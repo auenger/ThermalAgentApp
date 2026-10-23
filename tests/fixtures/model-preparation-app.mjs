@@ -8,7 +8,7 @@ import { createTask } from '@thermal-agent/domain'
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 export async function modelApp(existingHome, { realCad = false } = {}) {
   const home = existingHome ?? await mkdtemp(join(tmpdir(), 'thermal-model-test-'))
-  const controls = { delay: 0, failedValidation: false, badPath: false, calls: [] }
+  const controls = { returnedVersion: '2024.2', delay: 0, failedValidation: false, badPath: false, calls: [] }
   const env = { aedtVersion: '2024.2', pyaedtVersion: 'test', evidenceKind: 'TEST_DOUBLE' }
   const write = async (root, name, data) => { await mkdir(root, { recursive: true }); const path = join(root, name); await writeFile(path, typeof data === 'string' ? data : JSON.stringify(data)); return path }
   const wait = async options => {
@@ -32,19 +32,19 @@ export async function modelApp(existingHome, { realCad = false } = {}) {
           { key: input.inspectionId + ':Sink', name: 'Sink', type: 'Solid', boundingBox: realCad ? [0, 0, 2, 30, 30, 20] : [0, 0, 2, 30, 30, 12], volume: realCad ? 6750 : 9000, materialName: 'aluminum' }], diagnostics: [] }
       const projectPath = await write(input.outputDir, 'Imported.aedt', 'imported-geometry')
       const catalogPath = await write(input.outputDir, 'objects.json', catalog)
-      return { status: 'ok', operation: 'inspect_cad', inputSha256: input.sourceSha256, catalog, projectPath, environment: env,
+      return { status: 'ok', operation: 'inspect_cad', inputSha256: input.sourceSha256, catalog, projectPath, environment: { ...env, aedtVersion: controls.returnedVersion },
         artifacts: [{ role: 'IMPORTED_PROJECT', path: controls.badPath ? await write(home, 'outside.aedt', 'unsafe') : projectPath }, { role: 'OBJECT_CATALOG', path: catalogPath }] }
     },
     async prepareModel(input, options) {
       controls.calls.push({ method: 'prepare', input }); await wait(options)
       const projectPath = await write(input.outputDir, 'ThermalModel.aedt', { spec: input.spec, generated: true })
-      return { status: 'ok', operation: 'prepare_model', inputSha256: input.projectSha256, specSha256: input.specSha256, projectPath, environment: env,
+      return { status: 'ok', operation: 'prepare_model', inputSha256: input.projectSha256, specSha256: input.specSha256, projectPath, environment: { ...env, aedtVersion: controls.returnedVersion },
         artifacts: [{ role: 'GENERATED_PROJECT', path: projectPath }, { role: 'PREPARATION_EVIDENCE', path: await write(input.outputDir, 'preparation.json', { specSha256: input.specSha256 }) }] }
     },
     async validateModel(input, options) {
       controls.calls.push({ method: 'validate', input }); await wait(options)
       if (controls.failedValidation) throw new Error('persisted material readback mismatch')
-      const result = { status: 'ok', operation: 'validate_model', inputSha256: input.projectSha256, specSha256: input.specSha256, environment: env,
+      const result = { status: 'ok', operation: 'validate_model', inputSha256: input.projectSha256, specSha256: input.specSha256, environment: { ...env, aedtVersion: controls.returnedVersion },
         validation: { verified: true, selfContained: true, meshGenerated: true, design: 'IcepakDesign1', setup: 'ThermalBaseline', checks: ['persistedModelSpec'], actual: { testDouble: true } }, artifacts: [] }
       const evidencePath = await write(input.outputDir, 'validation.json', result)
       result.artifacts = [{ role: 'VALIDATION_EVIDENCE', path: evidencePath }, { role: 'MESH_STATS', path: await write(input.outputDir, 'mesh.txt', 'test mesh statistics') }]

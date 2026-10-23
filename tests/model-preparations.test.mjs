@@ -215,3 +215,24 @@ test('restart recovers persisted running model jobs as interrupted without execu
 })
 
 import { join as joinPath } from 'node:path'
+
+
+test('host version mismatch retains actual plugin result and exposes task-scoped repair diagnosis', async t => {
+  const f = await modelApp(); t.after(() => f.close())
+  f.controls.returnedVersion = '2024 R2'
+  const result = await f.request('/cad-inspections', { requestId: randomUUID(), version: '2024.2', healing: false })
+  const completed = await waitModel(f, result.body.job.id)
+  assert.equal(completed.job.status, 'FAILED')
+  assert.equal(completed.job.error.code, 'ENVIRONMENT_MISMATCH')
+  const diagnosis = await f.request(`/model-job-repairs/${completed.job.id}/diagnosis`)
+  assert.equal(diagnosis.response.status, 200)
+  assert.equal(diagnosis.body.evidence.FAILURE_EVIDENCE.details.expectedVersion, '2024.2')
+  assert.equal(diagnosis.body.evidence.FAILURE_EVIDENCE.details.actualVersion, '2024 R2')
+  assert.equal(diagnosis.body.evidence.PLUGIN_RESULT.environment.aedtVersion, '2024 R2')
+  const foreign = await f.request(`/model-job-repairs/${randomUUID()}/diagnosis`)
+  assert.equal(foreign.response.status, 404)
+  const untrusted = await fetch(f.base + f.path + `/model-job-repairs/${completed.job.id}/start`, { method: 'POST', headers: { Origin: 'https://untrusted.test' } })
+  assert.equal(untrusted.status, 403)
+  const repair = await f.request(`/model-job-repairs/${completed.job.id}/start`, {})
+  assert.equal(repair.response.status, 409, 'unavailable DSH must not admit a repair')
+})

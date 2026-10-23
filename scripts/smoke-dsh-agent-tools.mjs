@@ -76,6 +76,7 @@ try {
     'thermal_app_harness',
     'thermal_plugin_repair_context',
     'thermal_stage_plugin_repair',
+    'thermal_model_job_repair_status', 'thermal_model_job_repair_diagnosis', 'thermal_model_job_repair_start',
     'thermal_reconcile_plugins',
     'thermal_install_plugin_release',
     'thermal_script_library', 'thermal_stage_script', 'thermal_script_task_context',

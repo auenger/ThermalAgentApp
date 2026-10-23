@@ -25,6 +25,8 @@ export function ModelPreparationWorkspace({ task, onChanged }: { task: TaskRecor
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [repairs, setRepairs] = useState<Array<{ jobId: string; state: string; retryJobId?: string; error?: string; rolledBack?: boolean }>>([])
+  const [diagnosis, setDiagnosis] = useState<unknown>(null)
   const [filter, setFilter] = useState('')
   const [selection, setSelection] = useState<{ taskId: string; inspectionId: string; sourceSha256: string; catalogSha256: string; objectKey: string } | null>(null)
   const [displayReference, setDisplayReference] = useState<DisplayObjectReference | null>(null)
@@ -49,6 +51,7 @@ export function ModelPreparationWorkspace({ task, onChanged }: { task: TaskRecor
   const refresh = async () => {
     const next = await api<ModelPreparationContext>(`${path}/model-preparations`)
     setContext(next)
+    if (localApp) { const result = await api<{ repairs: typeof repairs }>(`${path}/model-job-repairs`); setRepairs(result.repairs) }
     if (!loaded.current) {
       let local: { spec?: ThermalModelSpec; draftVersion?: number } | null = null
       try { local = JSON.parse(localStorage.getItem(localKey) ?? 'null') } catch { /* use persisted draft */ }
@@ -171,7 +174,7 @@ export function ModelPreparationWorkspace({ task, onChanged }: { task: TaskRecor
       {editable && p.status === 'VERIFIED' && <Button disabled={!!busy || running} appearance="primary" onClick={() => void act('激活', async () => { await api(`${path}/model-preparations/${p.id}/activate`, { expectedVersion: task.version }); setNotice('此版本已设为 Baseline 输入，可确认任务并求解。') })}>选为 Baseline 输入</Button>}
       {spec && editable && <Button disabled={!!busy || running} onClick={() => { setSpec(p.spec); setNotice('已载入历史配置草稿；修改后生成新版本。') }}>载入此版本配置</Button>}
     </details>)}
-    <h3>作业记录</h3>{context?.jobs.slice().reverse().map(j => <details key={j.id} open={['FAILED', 'RUNNING', 'INTERRUPTED'].includes(j.status)}><summary><Badge>{statusNames[j.status]}</Badge> {j.kind} · {j.stage} · {new Date(j.createdAt).toLocaleString('zh-CN')}</summary>{j.error && <p role="alert">{j.error.code}：{j.error.message}</p>}{j.artifacts.map(a => <a key={a.role} href={`${path}/model-artifacts/${a.sha256}`} download>{a.role} / {a.originalName}</a>)}{localApp && ['QUEUED', 'RUNNING'].includes(j.status) && <Button disabled={!!busy || j.stage === 'cancelling'} onClick={() => void act('取消', async () => { await api(`${path}/model-preparation-jobs/${j.id}/cancel`, {}) })}>取消作业</Button>}</details>)}
+    <h3>作业记录</h3>{diagnosis !== null && <details open><summary>作业诊断证据</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(diagnosis, null, 2)}</pre></details>}{repairs.map(r => <p key={r.jobId}>DSH 修复 {r.jobId.slice(0, 8)}：{({ generating: '分析与生成修复', applying: '验证并应用修复', replaying: '重试原操作', succeeded: '修复后作业通过', failed: '修复未通过', interrupted: '已中断，未自动重放' } as Record<string, string>)[r.state] ?? r.state}{r.retryJobId && ` · 新作业 ${r.retryJobId.slice(0, 8)}`}{r.rolledBack && ' · 已回退插件'}{r.error && ` · ${r.error}`}</p>)}{context?.jobs.slice().reverse().map(j => <details key={j.id} open={['FAILED', 'RUNNING', 'INTERRUPTED'].includes(j.status)}><summary><Badge>{statusNames[j.status]}</Badge> {j.kind} · {j.stage} · {new Date(j.createdAt).toLocaleString('zh-CN')}</summary>{j.error && <p role="alert">{j.error.code}：{j.error.message}</p>}{localApp && j.status === 'FAILED' && <><Button disabled={!!busy} onClick={() => void act('诊断', async () => { setDiagnosis(await api(`${path}/model-job-repairs/${j.id}/diagnosis`)) })}>查看诊断</Button><Button disabled={!!busy || running || repairs.some(r => ['generating', 'applying', 'replaying'].includes(r.state)) || repairs.some(r => r.jobId === j.id)} onClick={() => void act('DSH 修复', async () => { await api(`${path}/model-job-repairs/${j.id}/start`, {}); setNotice('DSH 修复已登记；包含一次原操作重试，可在作业记录查看结果。') })}>诊断并修复此作业</Button></>}{j.artifacts.map(a => <a key={a.role} href={`${path}/model-artifacts/${a.sha256}`} download>{a.role} / {a.originalName}</a>)}{localApp && ['QUEUED', 'RUNNING'].includes(j.status) && <Button disabled={!!busy || j.stage === 'cancelling'} onClick={() => void act('取消', async () => { await api(`${path}/model-preparation-jobs/${j.id}/cancel`, {}) })}>取消作业</Button>}</details>)}
     {busy && <Spinner label={busy} />}{notice && <p role="status">{notice}</p>}{error && <p role="alert" className="cad-error">{error}</p>}
   </section>
 }

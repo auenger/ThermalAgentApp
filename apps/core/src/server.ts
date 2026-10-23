@@ -1,3 +1,4 @@
+import { ModelJobRepairs } from './model-job-repairs.js'
 import { DynamicScriptService } from './dynamic-script-service.js'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -101,6 +102,7 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
   const dynamicScripts = new DynamicScriptService(home, database, artifacts, pluginClient, nodeIdentity.nodeId, modelStore, identity => !options.pluginClient && plugins.isCurrentIcepakRuntime(identity))
   plugins.attachRuntimeReferences(async () => [...await pluginRuntimeReferences(database, modelStore, artifacts), ...dynamicScripts.library.runs().map(run => run.runtime), ...dynamicScripts.library.iterations().flatMap(job => job.runtime ? [job.runtime] : [])])
   const modelPreparations = new ModelPreparationManager(home, database, artifacts, modelStore, pluginClient)
+  const modelJobRepairs = new ModelJobRepairs(join(home, 'model-job-repairs'), modelPreparations, plugins)
   const readinessProbe = async (): Promise<IcepakEnvironmentProbe> =>
     effectiveIcepakProbe(await pluginClient.probeEnvironment(), database, artifacts)
   const pendingLaunchProbes = new Map<string, Promise<IcepakEnvironmentProbe>>()
@@ -149,7 +151,7 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
   const autoDispatcher = new PeerAutoDispatcher(nodeIdentity.nodeId, database, discovery, peerDispatcher)
   const executions = new IcepakExecutionManager(home, database, artifacts, pluginClient, modelStore)
   const parameterPlans = new ParameterPlanManager(home, database, artifacts, pluginClient, executions)
-  const agentRuntime = new DshRuntime(home, database, pluginClient, nodeIdentity.nodeId, plugins, dynamicScripts)
+  const agentRuntime = new DshRuntime(home, database, pluginClient, nodeIdentity.nodeId, plugins, dynamicScripts, modelJobRepairs, modelPreparations)
   const skillPublisher = new SkillPublisher(join(home, 'workspace'))
   const eventStream = new CoreEventStream(database)
   const reports = new ReportManager(home, database, artifacts, options.reportClient ?? plugins.report)
@@ -186,10 +188,10 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
         if (!server.listening) { resolveClose(); return }
         server.close(error => error ? reject(error) : resolveClose())
       })
+      await agentRuntime.close()
       await modelPreparations.close()
       await parameterPlans.close()
       await executions.close()
-      await agentRuntime.close()
       await dynamicScripts.iterations.close()
       await dynamicScripts.manager.close()
       await plugins.close()
@@ -566,6 +568,21 @@ async function route(
       'Content-Disposition': `${type === 'image/jpeg' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(artifact.originalName)}`,
       'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' })
     await pipeline(createReadStream(artifacts.resolveArtifact(sha)), response); return
+  }
+  const repairRoute = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]{36})\/model-job-repairs(?:\/([0-9a-f-]{36})\/(diagnosis|start))?$/iu)
+  if (repairRoute) {
+    const [, taskId, jobId, action] = repairRoute
+    assertLocalOwner(database, taskId, nodeIdentity.nodeId)
+    if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', '作业修复仅限本机 App')
+    assertLocalWriteOrigin(request)
+    if (request.method === 'GET' && action === 'diagnosis') writeJson(response, 200, await modelPreparations.diagnosis(taskId, jobId))
+    else if (request.method === 'GET' && !action) writeJson(response, 200, { repairs: agentRuntime.modelJobRepairs!.list(taskId) })
+    else if (request.method === 'POST' && action === 'start') {
+      if (agentRuntime.getStatus().phase !== 'ready') throw new RequestError(409, 'DSH_NOT_READY', 'DSH 尚未就绪')
+      try { writeJson(response, 202, { repair: await agentRuntime.modelJobRepairs!.start(taskId, jobId) }) }
+      catch (error) { throw new RequestError(409, 'MODEL_REPAIR_UNAVAILABLE', error instanceof Error ? error.message : '作业修复无法启动') }
+    } else throw new RequestError(405, 'METHOD_NOT_ALLOWED', '不支持的修复操作')
+    return
   }
   const modelRoute = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]{36})\/(cad-inspections|model-preparations|model-spec|model-preparation-jobs)(?:\/([0-9a-f-]{36})(?:\/(validate|activate|cancel|initial-spec))?)?$/iu)
   if (modelRoute) {

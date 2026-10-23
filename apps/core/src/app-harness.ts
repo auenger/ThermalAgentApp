@@ -2,6 +2,7 @@
 export const pluginRepairGuide = {
   scope: 'icepak-pyaedt / report-reportlab 的 Python、JSON 源码修复；不修改宿主、权限、能力声明、入口或依赖锁。',
   steps: [
+    'repair-context.jobFailures 包含宿主判定失败的 CAD/建模作业、请求与实际返回值、原版本及环境；优先分析本次失败。版本格式可规范化，实际版本错误不得伪装为匹配，不可删除验证或返回固定成功。',
     'thermal_plugin_status：读取 active、revisions、validations、runtimes 与 repairApplications，确定故障版本和环境。',
     'thermal_plugin_repair_context(packageDigest)：读取可信基础包文件清单、proposalFormat、application；按清单 path 再读取需要修改的源码。',
     '基于实际源码和错误修改，使用已有 environmentDigest 和不同的 version；files 只提交必要的完整文件内容，null 仅删除已有文件。',
@@ -44,6 +45,16 @@ export function appHarnessGuide() {
         templateNote: '这是必须补全的编写骨架，不是可直接执行的兼容实现；禁止用固定 passed=True 代替读回。',
       },
       success: 'SUCCEEDED 代表脚本报告的持久化读回通过；native-aedt 与 test-double 证据必须区分。仿真成功、目标达成和脚本成功分别报告。',
+    },
+    modelJobRepair: {
+      steps: [
+        'thermal_model_job_repair_status(taskId) 获取 CAD/建模作业与修复记录；thermal_model_job_repair_diagnosis(taskId, jobId) 读取失败阶段、请求、返回版本和执行身份。',
+        '用户要求修复时调用 thermal_model_job_repair_start(taskId, jobId)。宿主调度有预算的 DSH 修复会话、应用验证通过的候选并只重试一次原操作；工程验证未配置或版本已变化会明确拒绝。',
+        '轮询 thermal_model_job_repair_status。succeeded 仅表示该 CAD/建模作业通过原有验收，不等于求解或热设计达标。历史失败记录保留；新作业通过 retryJobId 关联。',
+        '等价版本字符串可规范化，实际 AEDT 版本错误必须保留失败；禁止硬编码成功、伪造版本或修改宿主验收。',
+        '成功候选保存在插件修复库，记录版本、环境与原作业/重试作业；失败尝试恢复原插件，回退失败会显示原因。App 重启不自动重放工程操作。',
+      ],
+      prerequisite: '当前受管 Icepak 插件、匹配环境、开启插件更新、配置 Windows 工程验证样例；受限修复会话通过 repair-context.jobFailures 读取同样证据。',
     },
     pluginRepair: pluginRepairGuide,
     reporting: '报告目标、所用任务/脚本/候选 ID、基础与当前版本、实测结果、尚缺条件和下一步。遇到缺能力或需要宿主升级时明确说明，不编造工具或按钮。',

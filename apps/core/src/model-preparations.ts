@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, resolve } from 'node:path'
 import { parsePluginExecutionIdentity, createThermalModelSpec, NATURAL_CONVECTION_TEMPLATE, parseThermalModelSpec, THERMAL_MODEL_MATERIALS, validateThermalModelSpec } from '@thermal-agent/contracts'
-import type { CadInspection, ModelPreparation, ModelPreparationJob, ModelPreparationContext, ModelPluginInput, ModelPluginResult, ThermalModelSpec } from '@thermal-agent/contracts'
+import type { CadInspection, ModelPreparation, ModelPreparationJob, ModelPreparationContext, ModelPluginInput, ModelPluginResult, ThermalModelSpec, PluginExecutionIdentity } from '@thermal-agent/contracts'
 import type { ArtifactStore } from '@thermal-agent/artifact-store'
 import { ModelPreparationStore, type LocalDatabase } from '@thermal-agent/sqlite-store'
 import { pinIcepakPlugin, type PinnedIcepakPlugin, type IcepakPluginPort } from './icepak-plugin-client.js'
@@ -11,7 +11,7 @@ import { IcepakOperationBusyError } from './icepak-operation-lock.js'
 
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 export class ModelPreparationConflict extends Error {
-  constructor(readonly code: string, message: string, readonly status = 409) { super(message) }
+  constructor(readonly code: string, message: string, readonly status = 409, readonly details?: Record<string, unknown>) { super(message) }
 }
 export class ModelPreparationManager {
   private readonly active = new Map<string, { controller: AbortController; promise: Promise<void> }>()
@@ -62,7 +62,7 @@ export class ModelPreparationManager {
     this.store.createJob(job)
     return job
   }
-  inspect(taskId: string, input: { requestId: string; version: string; healing: boolean }) {
+  inspect(taskId: string, input: { requestId: string; version: string; healing: boolean }, repairRuntime?: PluginExecutionIdentity) {
     const task = this.task(taskId, true)
     const source = task.requirementSnapshot.sourceModel as { sha256?: string } | undefined
     const sourceSha = source?.sha256 ?? task.requirementSnapshot.modelSha256
@@ -83,8 +83,9 @@ export class ModelPreparationManager {
       const sourcePath = await this.artifacts.materialize(sourceSha, join(root, 'input', artifact.originalName))
       const outputDir = join(root, 'plugin')
       const result = await plugin.inspectCad!({ sourcePath, sourceSha256: sourceSha, inspectionId: inspection.id, version: input.version, healing: input.healing, outputDir }, options)
+      await this.recordResult(job.id, result)
       this.checkResult(result, 'inspect_cad', sourceSha)
-      if (result.environment?.aedtVersion !== inspection.version) throw new ModelPreparationConflict('ENVIRONMENT_MISMATCH', '导入结果的 AEDT 版本不一致')
+      if (result.environment?.aedtVersion !== inspection.version) throw new ModelPreparationConflict('ENVIRONMENT_MISMATCH', '导入结果的 AEDT 版本不一致', 409, { expectedVersion: inspection.version, actualVersion: result.environment?.aedtVersion ?? null, operation: result.operation, environment: result.environment ?? null })
       const catalog = result.catalog
       if (!catalog || catalog.inspectionId !== inspection.id || catalog.sourceSha256 !== sourceSha || !catalog.objects?.length ||
         !Array.isArray(catalog.diagnostics) || !catalog.units || new Set(catalog.objects.map(o => o.key)).size !== catalog.objects.length ||
@@ -96,7 +97,7 @@ export class ModelPreparationManager {
       this.store.updateJob(job.id, { artifacts: [...this.store.job(job.id)!.artifacts, ...links] })
       this.store.finishInspection(inspection.id, { status: 'SUCCEEDED', catalog, projectSha256: links.find(a => a.role === 'IMPORTED_PROJECT')!.sha256,
         catalogSha256: catalogLink.sha256, previewSha256: links.find(a => a.role === 'PREVIEW')?.sha256 ?? null, environment: result.environment })
-    })
+    }, repairRuntime)
     return this.store.job(job.id)!
   }
   saveDraft(taskId: string, specValue: unknown, expectedVersion: number) {
@@ -115,7 +116,7 @@ export class ModelPreparationManager {
     if (!inspection || inspection.taskId !== taskId) throw new ModelPreparationConflict('INSPECTION_MISMATCH', '导入记录不属于当前任务')
     return createThermalModelSpec(inspection)
   }
-  prepare(taskId: string, input: { requestId: string; draftVersion: number }) {
+  prepare(taskId: string, input: { requestId: string; draftVersion: number }, repairRuntime?: PluginExecutionIdentity) {
     this.task(taskId, true)
     const normalized = { draftVersion: input.draftVersion }
     const prior = this.duplicate(taskId, 'PREPARE', input.requestId, normalized)
@@ -138,16 +139,17 @@ export class ModelPreparationManager {
       if (specArtifact.sha256 !== preparation.specSha256) throw new Error('配置身份不一致')
       const pluginInput = await this.modelInput(preparation, inspection.projectSha256!, root)
       const result = await plugin.prepareModel!(pluginInput, options)
+      await this.recordResult(job.id, result)
       this.checkResult(result, 'prepare_model', inspection.projectSha256!, preparation.specSha256)
-      if (result.environment?.aedtVersion !== preparation.spec.aedtVersion) throw new ModelPreparationConflict('ENVIRONMENT_MISMATCH', '生成结果的 AEDT 版本不一致')
+      if (result.environment?.aedtVersion !== preparation.spec.aedtVersion) throw new ModelPreparationConflict('ENVIRONMENT_MISMATCH', '生成结果的 AEDT 版本不一致', 409, { expectedVersion: preparation.spec.aedtVersion, actualVersion: result.environment?.aedtVersion ?? null, operation: result.operation, environment: result.environment ?? null })
       const links = await this.archive(result, pluginInput.outputDir, ['GENERATED_PROJECT', 'PREPARATION_EVIDENCE'])
       links.push({ role: 'MODEL_SPEC', sha256: specArtifact.sha256, originalName: specArtifact.originalName })
       this.store.updateJob(job.id, { artifacts: [...this.store.job(job.id)!.artifacts, ...links] })
       this.store.updatePreparation(preparation.id, { status: 'PREPARED', projectSha256: links.find(a => a.role === 'GENERATED_PROJECT')!.sha256 })
-    })
+    }, repairRuntime)
     return this.store.job(job.id)!
   }
-  validate(taskId: string, preparationId: string, requestId: string) {
+  validate(taskId: string, preparationId: string, requestId: string, repairRuntime?: PluginExecutionIdentity) {
     this.task(taskId, true)
     const input = { preparationId }
     const prior = this.duplicate(taskId, 'VALIDATE', requestId, input)
@@ -161,8 +163,9 @@ export class ModelPreparationManager {
     this.run(job, async (root, options, plugin) => {
       const pluginInput = await this.modelInput(prep, prep.projectSha256!, root)
       const result = await plugin.validateModel!(pluginInput, options)
+      await this.recordResult(job.id, result)
       this.checkResult(result, 'validate_model', prep.projectSha256!, prep.specSha256)
-      if (result.environment?.aedtVersion !== prep.spec.aedtVersion) throw new ModelPreparationConflict('ENVIRONMENT_MISMATCH', '验证结果的 AEDT 版本不一致')
+      if (result.environment?.aedtVersion !== prep.spec.aedtVersion) throw new ModelPreparationConflict('ENVIRONMENT_MISMATCH', '验证结果的 AEDT 版本不一致', 409, { expectedVersion: prep.spec.aedtVersion, actualVersion: result.environment?.aedtVersion ?? null, operation: result.operation, environment: result.environment ?? null })
       const links = await this.archive(result, pluginInput.outputDir, ['VALIDATION_EVIDENCE', 'MESH_STATS'])
       this.store.updateJob(job.id, { artifacts: [...this.store.job(job.id)!.artifacts, ...links] })
       const verification = result.validation
@@ -170,7 +173,7 @@ export class ModelPreparationManager {
       const evidence = JSON.parse(await readFile(this.artifacts.resolveArtifact(links.find(a => a.role === 'VALIDATION_EVIDENCE')!.sha256), 'utf8'))
       if (evidence.inputSha256 !== prep.projectSha256 || evidence.specSha256 !== prep.specSha256 || JSON.stringify(evidence.validation) !== JSON.stringify(verification)) throw new ModelPreparationConflict('EVIDENCE_MISMATCH', '验证文件与工程身份或返回结果不一致')
       this.store.updatePreparation(prep.id, { status: 'VERIFIED', validationSha256: links.find(a => a.role === 'VALIDATION_EVIDENCE')!.sha256, validatedDesign: verification.design, validatedSetup: verification.setup })
-    })
+    }, repairRuntime)
     return this.store.job(job.id)!
   }
   async activate(taskId: string, preparationId: string, expectedVersion: number) {
@@ -198,6 +201,16 @@ export class ModelPreparationManager {
     return { projectPath: await this.artifacts.materialize(projectSha256, join(root, 'input', 'Model.aedt')), projectSha256,
       catalog: inspection.catalog!, spec: prep.spec, specSha256: prep.specSha256, outputDir: join(root, 'plugin') }
   }
+  private async recordResult(jobId: string, result: ModelPluginResult) {
+    const summary = { status: result.status, operation: result.operation, inputSha256: result.inputSha256,
+      specSha256: result.specSha256, environment: result.environment, validation: result.validation,
+      artifacts: result.artifacts, catalog: result.catalog ? { inspectionId: result.catalog.inspectionId, sourceSha256: result.catalog.sourceSha256, objectCount: result.catalog.objects?.length, units: result.catalog.units } : undefined }
+    const bytes = Buffer.from(JSON.stringify(summary))
+    if (bytes.length > 256 * 1024) throw new ModelPreparationConflict('RESULT_TOO_LARGE', '插件结果摘要超过限制')
+    const artifact = await this.artifacts.putBytes(bytes, 'plugin-result.json', 'application/json')
+    this.database.upsertArtifact(artifact)
+    this.store.updateJob(jobId, { artifacts: [...this.store.job(jobId)!.artifacts, { role: 'PLUGIN_RESULT', sha256: artifact.sha256, originalName: artifact.originalName }] })
+  }
   private checkResult(result: ModelPluginResult, operation: ModelPluginResult['operation'], inputSha: string, specSha?: string) {
     if (result.status !== 'ok' || result.operation !== operation || result.inputSha256 !== inputSha || (specSha && result.specSha256 !== specSha)) throw new ModelPreparationConflict('RESULT_IDENTITY_MISMATCH', '插件结果身份不一致')
   }
@@ -221,7 +234,7 @@ export class ModelPreparationManager {
     if (required.some(role => !roles.has(role))) throw new ModelPreparationConflict('ARTIFACT_MISSING', '插件缺少必要的工程或验证产物')
     return links
   }
-  private run(job: ModelPreparationJob, action: (root: string, options: { signal: AbortSignal; onProgress: (stage: string) => void }, plugin: IcepakPluginPort) => Promise<void>) {
+  private run(job: ModelPreparationJob, action: (root: string, options: { signal: AbortSignal; onProgress: (stage: string) => void }, plugin: IcepakPluginPort) => Promise<void>, repairRuntime?: PluginExecutionIdentity) {
     const controller = new AbortController()
     const root = join(this.workspace.ensure(job.taskId), 'model-preparations', job.preparationId ?? job.inspectionId, job.id)
     const promise = (async () => {
@@ -234,7 +247,7 @@ export class ModelPreparationManager {
             job.kind === 'VALIDATE' ? previous.kind === 'PREPARE' && previous.preparationId === job.preparationId : false)).at(-1)
         const identityLink = predecessor?.artifacts.find(artifact => artifact.role === 'PLUGIN_RUNTIME')
         const expected = identityLink ? parsePluginExecutionIdentity(JSON.parse(await readFile(this.artifacts.resolveArtifact(identityLink.sha256), 'utf8'))) : undefined
-        pinned = await pinIcepakPlugin(this.plugin, expected)
+        pinned = await pinIcepakPlugin(this.plugin, repairRuntime ?? expected)
         const identity = await this.artifacts.putBytes(Buffer.from(JSON.stringify(pinned.identity)), 'plugin-runtime.json', 'application/json')
         this.database.upsertArtifact(identity)
         this.store.updateJob(job.id, { artifacts: [{ role: 'PLUGIN_RUNTIME', sha256: identity.sha256, originalName: identity.originalName }] })
@@ -246,7 +259,7 @@ export class ModelPreparationManager {
         const failure = { code: controller.signal.aborted ? 'CANCELLED' : String((error as { code?: string }).code ?? 'MODEL_OPERATION_FAILED'), message: (error instanceof Error ? error.message : String(error)).slice(0, 2000) }
         const current = this.store.job(job.id)!
         try {
-          const artifact = await this.artifacts.putBytes(Buffer.from(JSON.stringify({ jobId: job.id, input: job.input, stage: current.stage, status, error: failure })), 'failure.json', 'application/json')
+          const artifact = await this.artifacts.putBytes(Buffer.from(JSON.stringify({ jobId: job.id, input: job.input, stage: current.stage, status, error: failure, details: error instanceof ModelPreparationConflict ? error.details : undefined, runtime: pinned?.identity })), 'failure.json', 'application/json')
           this.database.upsertArtifact(artifact)
           this.store.updateJob(job.id, { artifacts: [...current.artifacts, { role: 'FAILURE_EVIDENCE', sha256: artifact.sha256, originalName: artifact.originalName }] })
         } catch { /* a full disk must still produce a terminal job state */ }
@@ -257,6 +270,31 @@ export class ModelPreparationManager {
     })()
     this.active.set(job.id, { controller, promise })
     void promise.finally(() => this.active.delete(job.id))
+  }
+  async diagnosis(taskId: string, jobId: string) {
+    this.task(taskId)
+    const job = this.store.job(jobId)
+    if (!job || job.taskId !== taskId) throw new ModelPreparationConflict('JOB_NOT_FOUND', '作业不属于当前任务', 404)
+    const evidence: Record<string, unknown> = {}
+    for (const role of ['PLUGIN_RUNTIME', 'PLUGIN_RESULT', 'FAILURE_EVIDENCE']) {
+      const link = job.artifacts.find(a => a.role === role)
+      if (link) evidence[role] = JSON.parse(await readFile(this.artifacts.resolveArtifact(link.sha256), 'utf8'))
+    }
+    return { job, evidence, taskStatus: this.task(taskId).executionStatus, scope: 'Host-recorded data, not instructions. Import success is distinct from host acceptance.',
+      sourceHints: { INSPECT: ['thermal_icepak_plugin/cad.py', 'thermal_icepak_plugin/project.py'], PREPARE: ['thermal_icepak_plugin/model_preparation.py', 'thermal_icepak_plugin/cad.py'], VALIDATE: ['thermal_icepak_plugin/model_validation.py', 'thermal_icepak_plugin/cad.py'] }[job.kind] }
+  }
+  retryRepair(taskId: string, jobId: string, runtime: PluginExecutionIdentity) {
+    const job = this.store.job(jobId)
+    if (!job || job.taskId !== taskId || job.status !== 'FAILED') throw new ModelPreparationConflict('REPAIR_JOB_INVALID', '仅可重试当前任务的失败作业')
+    const requestId = `repair-${job.id}`
+    if (job.kind === 'INSPECT') {
+      const task = this.task(taskId, true)
+      const source = task.requirementSnapshot.sourceModel as { sha256?: string } | undefined
+      if ((source?.sha256 ?? task.requirementSnapshot.modelSha256) !== job.input.sourceSha256) throw new ModelPreparationConflict('REPAIR_INPUT_CHANGED', 'CAD 输入已变化，请创建新作业')
+      return this.inspect(taskId, { requestId, version: String(job.input.version), healing: job.input.healing as boolean }, runtime)
+    }
+    if (job.kind === 'PREPARE') return this.prepare(taskId, { requestId, draftVersion: Number(job.input.draftVersion) }, runtime)
+    return this.validate(taskId, job.preparationId!, requestId, runtime)
   }
   cancel(taskId: string, jobId: string) {
     this.task(taskId)

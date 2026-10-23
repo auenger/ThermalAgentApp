@@ -407,6 +407,9 @@ export class PluginHost {
     return release
   }
 
+  private jobRepairEvidence?: (digest: string) => unknown
+  attachJobRepairEvidence(read: (digest: string) => unknown) { this.jobRepairEvidence = read }
+
   repairContext(digest: string, path?: string) {
     if (this.closed) throw new Error('Plugin host is closed')
     this.releaseStatus = this.releases.scan()
@@ -418,9 +421,9 @@ export class PluginHost {
       if (!file || !/\.(py|json)$/u.test(path) || file.bytes > 128 * 1024) throw new Error('Repair source must be a listed Python or JSON file no larger than 128 KiB')
       source = { path, content: new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(join(this.home, 'registry', 'packages', digest, path))) }
     }
-    return { harness: pluginRepairGuide, base, source, validations: this.store.list().validations.filter(item => item.packageDigest === digest),
+    return { harness: pluginRepairGuide, jobFailures: this.jobRepairEvidence?.(digest) ?? [], base, source, validations: this.store.list().validations.filter(item => item.packageDigest === digest),
       executionFailures: this.store.list().executionFailures.filter(item => item.packageDigest === digest),
-      evidenceNote: 'Execution failures are plugin-reported compatibility symptoms captured by the host, not independent proof of the cause or failed engineering validation. No automatic replay of business operations.',
+      evidenceNote: 'Execution failures are plugin-reported compatibility symptoms captured by the host, not independent proof of the cause or failed engineering validation. Generic plugin repair does not replay business operations. Only an explicitly admitted model-job repair workflow may replay its original operation once.',
       proposalFormat: { schemaVersion: 1, basePackageDigest: digest, environmentDigest: 'Use an existing host validation environmentDigest',
         version: 'A distinct candidate version', reason: 'Describe the observed fault and proposed change', files: [{ path: `${base.manifest.entry.root}/module.py`, content: 'Replacement UTF-8 source; null removes an existing file' }] },
       selfImprovement: { scope: ['plugin Python compatibility and behavior', 'reusable parameterized task scripts'], evidenceRequired: ['observed issue or explicit optimization target', 'current package and environment', 'host validation results'], note: 'Optimization may use a previously passing base. Do not claim performance improvement without comparable measurements; desktop host and installer changes require a build.' },

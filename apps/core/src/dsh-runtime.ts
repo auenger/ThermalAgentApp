@@ -1,3 +1,5 @@
+import type { ModelJobRepairs } from './model-job-repairs.js'
+import type { ModelPreparationManager } from './model-preparations.js'
 import type { DynamicScriptService } from './dynamic-script-service.js'
 import { resolve } from 'node:path'
 import { realpathSync } from 'node:fs'
@@ -34,9 +36,11 @@ export class DshRuntime {
     nodeId: string,
     private readonly plugins?: PluginHost,
     dynamicScripts?: DynamicScriptService,
+    readonly modelJobRepairs?: ModelJobRepairs,
+    modelPreparations?: ModelPreparationManager,
   ) {
     this.runtimes = new DshRuntimeStore(home)
-    this.bridge = new ThermalToolsBridge(home, database, icepak, nodeId, plugins, dynamicScripts)
+    this.bridge = new ThermalToolsBridge(home, database, icepak, nodeId, plugins, dynamicScripts, modelJobRepairs, modelPreparations)
   }
 
   canManageRuntime(): boolean { return !this.startTask && !this.closing }
@@ -85,6 +89,7 @@ export class DshRuntime {
   async restart(): Promise<void> {
     this.repairSuspended = true
     try {
+      await this.modelJobRepairs?.suspend(this.repairTransport)
       await this.plugins?.repairJobs.stopActive(this.repairTransport)
       this.bridge.clearDshControl()
       if (!this.host) {
@@ -99,6 +104,7 @@ export class DshRuntime {
     this.closing = true
     if (this.repairTimer) clearInterval(this.repairTimer)
     await this.startTask?.catch(() => undefined)
+    await this.modelJobRepairs?.close(this.repairTransport)
     await this.plugins?.repairJobs.close(this.repairTransport)
     await this.host?.shutdown()
     // A stopped child cannot continue a queued model request; settle any transport failure after shutdown.
@@ -141,6 +147,10 @@ export class DshRuntime {
       } else await launch(current)
       if (this.plugins && !this.closing && !this.repairTimer) {
         this.repairTimer = setInterval(() => {
+          if (this.modelJobRepairs?.busy) {
+            if (this.status.phase === 'ready' && !this.closing && !this.repairSuspended) void this.modelJobRepairs.tick(this.repairTransport).catch(() => {})
+            return
+          }
           if (this.status.phase === 'ready' && !this.closing && !this.repairSuspended) void this.plugins!.repairJobs.reconcile(() => this.plugins!.repairJobInputs(), this.repairTransport).then(() => this.plugins!.applyReadyRepairs()).catch(() => { /* Application failure stays in host evidence; no business replay. */ })
         }, 5_000)
         this.repairTimer.unref()

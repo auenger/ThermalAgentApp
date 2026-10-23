@@ -1,3 +1,5 @@
+import type { ModelJobRepairs } from './model-job-repairs.js'
+import type { ModelPreparationManager } from './model-preparations.js'
 import { appHarnessGuide } from './app-harness.js'
 import type { DynamicScriptService } from './dynamic-script-service.js'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -47,6 +49,8 @@ export class ThermalToolsBridge {
     private readonly nodeId: string,
     private readonly plugins?: PluginHost,
     private readonly dynamicScripts?: DynamicScriptService,
+    private readonly modelJobRepairs?: ModelJobRepairs,
+    private readonly modelPreparations?: ModelPreparationManager,
   ) {
     this.artifacts = new ArtifactStore(join(home, 'artifacts'))
     this.workspace = new TaskWorkspace(home)
@@ -90,6 +94,17 @@ export class ThermalToolsBridge {
 
   private async route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+    const repair = url.pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})\/model-job-repairs(?:\/([0-9a-f-]{36})\/(diagnosis|start))?$/iu)
+    if (repair) {
+      const [, taskId, jobId, action] = repair
+      if (!this.modelJobRepairs || !this.modelPreparations) throw new Error('Model job repair unavailable')
+      if (this.database.getTask(taskId)?.ownerNodeId !== this.nodeId) throw new Error('Not a local task')
+      if (request.method === 'GET' && action === 'diagnosis') writeJson(response, 200, await this.modelPreparations.diagnosis(taskId, jobId))
+      else if (request.method === 'GET' && !action) writeJson(response, 200, { repairs: this.modelJobRepairs.list(taskId), jobs: this.modelPreparations.context(taskId).jobs })
+      else if (request.method === 'POST' && action === 'start') writeJson(response, 202, { repair: await this.modelJobRepairs.start(taskId, jobId) })
+      else throw new Error('Unsupported repair request')
+      return
+    }
     if (request.method === 'GET' && url.pathname === '/v1/harness') {
       const taskId = url.searchParams.get('taskId')
       if (taskId && !this.dynamicScripts) throw new Error('Dynamic script service is unavailable')
