@@ -102,7 +102,7 @@ test('packaged desktop points plain Node and Python at unpacked resources', asyn
     .map(name => join(unpacked, 'node_modules', name, 'package.json'))
   for (const path of [python, dshPlugin, icepakMain, reportMain, paths.sampleProjectPath, paths.windowIconPath, paths.trayIconPath, ...nativeModules, ...runtimePackages, ...acceptanceFiles]) {
     await mkdir(join(path, '..'), { recursive: true })
-    await writeFile(path, '')
+    await writeFile(path, path.endsWith('package.json') ? '{}' : '')
   }
   const complete = resolveDesktopRuntimePaths({
     appPath: join(resources, 'app.asar'), resourcesPath: resources, packaged: true, platform: 'win32',

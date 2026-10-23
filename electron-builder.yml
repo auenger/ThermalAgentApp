@@ -29,6 +29,7 @@ extraResources:
   - from: scripts
     to: runtime-checks
     filter:
+      - diagnose-dsh-startup.mjs
       - accept-installed-runtime.mjs
       - verify-windows-runtime.mjs
       - probe-windows-plugin-isolation.mjs

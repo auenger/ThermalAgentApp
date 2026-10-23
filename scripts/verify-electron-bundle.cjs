@@ -86,6 +86,7 @@ function verifyBundle(appOutDir) {
   const metadata = JSON.parse(readFileSync(required['CAD reference metadata'], 'utf8'))
   const actual = createHash('sha256').update(readFileSync(required['CAD reference STEP'])).digest('hex')
   if (metadata.sha256 !== actual || metadata.cadKernelRoundtrip?.passed !== true) throw new Error('Packaged CAD sample hash or geometry roundtrip metadata is invalid')
+  require('./verify-packaged-dependencies.cjs').verifyPackagedDependencies(unpacked)
   verifyViewerAssets(required['Electron application'])
   verifyExcludedWindowsResources(resources)
 }
@@ -112,6 +113,9 @@ exports.default = async function afterPack(context) {
     encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'],
   }).trim()
   if (dshVersion !== JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')).dependencies['@deepseek-ai/dsh']) throw new Error(`Packaged DSH version is unsupported: ${dshVersion}`)
+  const { diagnoseDshStartup } = await import('./diagnose-dsh-startup.mjs')
+  const startup = await diagnoseDshStartup({ resources, node })
+  if (startup.status !== 'passed') throw new Error(`Packaged DSH startup failed: ${JSON.stringify(startup)}`)
   const { verifyOfflinePython } = await import('./verify-windows-runtime.mjs')
   const pythonInfo = verifyOfflinePython(join(resources, 'python', 'python.exe'), join(resources, 'python'),
     join(unpacked, 'plugins', 'icepak-pyaedt', 'python'),
