@@ -79,3 +79,10 @@
 - 桌面资源回归 3 项通过；无语音安装清单的真实 DSH 启动、会话、设置、插件管理和含空格路径本地插件安装/执行通过。
 - 解包资源从约 732 MiB 降至 489 MiB；文件扫描未发现 Mach-O 原生二进制，保留 Windows LibreOffice 引擎。
 - 新安装包目录：`release-cross/dsh-latest-20261021-r2/`。Windows 真机安装与 Icepak 验证仍待执行。
+
+
+## 后续修复与实机结果（2026-10-23）
+
+Windows 打包后启动问题已分两步修复：补齐漏打包的运行依赖，以及排除旧 Profile 中 `profiles/node_modules` 的生成链接层，避免备份 Junction 时 EPERM 阻断启动。用户已确认 `dsh-startup-fix-20261023-r2` 在 Windows 实机正确启动。
+
+详细根因、修复提交、安装包校验值和验收范围见 [Windows DSH 启动修复记录](DSH_WINDOWS_STARTUP_FIX_2026-10-23.md)。本次确认仅覆盖启动故障，Icepak 模拟等其余验收项仍需各自验证。
