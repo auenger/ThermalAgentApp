@@ -149,6 +149,28 @@ class CadPreparationTests(unittest.TestCase):
         self.assertEqual({o["name"] for o in result["catalog"]["objects"]}, {"CPU", "Sink"})
         self.assertEqual(result["catalog"]["units"], "mm")
         self.assertTrue(Fake.instances[-1].closed and Fake.instances[-1].released)
+    def test_equivalent_version_formats_return_canonical_environment_through_roundtrip(self):
+        from unittest.mock import patch
+        for raw in ("2024.2", "2024 R2", "ANSYSEM_ROOT242"):
+            with self.subTest(raw=raw), patch.object(Fake, "aedt_version_id", raw):
+                for name in ("import", "prepare", "validate"):
+                    import shutil
+                    shutil.rmtree(self.root / name, ignore_errors=True)
+                imported = self.imported()
+                self.assertEqual(imported["environment"]["aedtVersion"], "2024.2")
+                spec = confirmed_spec(imported["catalog"])
+                generated = prepare_model(project_path=imported["projectPath"], project_sha256=digest(imported["projectPath"]), catalog=imported["catalog"], spec=spec, spec_sha256="a"*64, output_dir=str(self.root / "prepare"), icepak_factory=Fake)
+                validated = self.validated(generated, imported["catalog"], spec)
+                self.assertEqual(generated["environment"]["aedtVersion"], "2024.2")
+                self.assertEqual(validated["environment"]["aedtVersion"], "2024.2")
+
+    def test_actual_wrong_version_still_rejected_and_desktop_released(self):
+        from unittest.mock import patch
+        with patch.object(Fake, "aedt_version_id", "2023 R2"):
+            with self.assertRaisesRegex(ModelPreparationError, "实际 AEDT 版本"):
+                self.imported()
+        self.assertTrue(Fake.instances[-1].released)
+
     def test_fresh_persisted_model_roundtrip_reads_materials_power_gravity_and_mesh(self):
         generated, catalog, spec = self.generated()
         original = Path(generated["projectPath"]).read_bytes()

@@ -83,7 +83,7 @@ def environment(ipk, *, test_double: bool = False) -> dict:
         pyaedt_version = package_version("pyaedt")
     except PackageNotFoundError:
         pyaedt_version = "unavailable"
-    return {"aedtVersion": str(ipk.aedt_version_id), "pyaedtVersion": pyaedt_version,
+    return {"aedtVersion": _normalize_aedt_version(ipk.aedt_version_id), "pyaedtVersion": pyaedt_version,
             "platform": platform.system(), "evidenceKind": "TEST_DOUBLE" if test_double else "REAL_ICEPAK"}
 
 
