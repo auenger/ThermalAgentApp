@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { DshRuntimeStore, validateDshRelease } from '../apps/core/dist/dsh-runtime-store.js'
+import { DshRuntimeStore, validateDshRelease, copyDshProfile } from '../apps/core/dist/dsh-runtime-store.js'
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'DSH runtime with spaces '))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -119,4 +119,36 @@ test('bundled upgrades back up existing data once per version before migration',
   await store.backupBundledProfile('0.2.1-rc.2')
   assert.equal((await store.status()).backup, first)
   assert.equal(await readFile(join(store.root, first, 'history'), 'utf8'), 'before upgrade')
+})
+
+test('backup, restore and candidate copy exclude generated Junctions while retaining profile data', async t => {
+  const { home, store, source } = await fixture(t)
+  const profile = join(home, 'dsh')
+  const data = {
+    'profiles/web/package.json': '{"dependencies":{"custom-plugin":"1.0.0"}}',
+    'profiles/web/cordis.patch.yml': '[]',
+    'profiles/web/node_modules/custom-plugin/index.js': '// user-installed plugin',
+    'sessions/session.v3.jsonl': '{"history":"retained"}\n',
+    'storages/workspace.json': '{"workspace":"retained"}',
+    '.env': 'EXAMPLE_SETTING=retained',
+  }
+  for (const [file, body] of Object.entries(data)) {
+    await mkdir(join(profile, file, '..'), { recursive: true })
+    await writeFile(join(profile, file), body)
+  }
+  const modules = join(profile, 'profiles/node_modules/@agentclientprotocol')
+  await mkdir(modules, { recursive: true })
+  // Windows creates a real Junction without requiring symlink privileges.
+  await symlink(source, join(modules, 'sdk'), process.platform === 'win32' ? 'junction' : 'dir')
+  await store.backupBundledProfile('0.2.1-rc.2')
+  const backup = join(store.root, (await store.status()).backup)
+  const restored = join(home, 'restored with spaces')
+  await copyDshProfile(backup, restored)
+  await store.stage(source)
+  const { candidate } = await store.prepare()
+  for (const copy of [backup, restored, store.profile(candidate)]) {
+    await assert.rejects(lstat(join(copy, 'profiles/node_modules')), { code: 'ENOENT' })
+    for (const [file, body] of Object.entries(data)) assert.equal(await readFile(join(copy, file), 'utf8'), body)
+  }
+  assert.ok((await lstat(join(modules, 'sdk'))).isSymbolicLink(), 'original Junction remains intact')
 })

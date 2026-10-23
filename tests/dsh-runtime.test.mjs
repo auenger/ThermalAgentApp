@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile, rename, lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -15,6 +15,8 @@ import {
 } from '@thermal-agent/core'
 import { LocalDatabase } from '@thermal-agent/sqlite-store'
 import { describeDshRuntime } from '../apps/core/dist/dsh-host.js'
+
+import { DshRuntimeStore, copyDshProfile } from '../apps/core/dist/dsh-runtime-store.js'
 
 function unused() { throw new Error('not used') }
 
@@ -99,7 +101,7 @@ test('pinned DSH web Host reaches ready with its live profile', async t => {
   const database = new LocalDatabase(join(root, 'thermal.db'))
   const bridge = new ThermalToolsBridge(root, database, { probeEnvironment: unused }, 'node-test')
   const bridgeAddress = await bridge.start()
-  const host = new DshHost(join(root, 'dsh'), join(root, 'workspace'),
+  let host = new DshHost(join(root, 'dsh'), join(root, 'workspace'),
     bridgeAddress, plugin, value => statuses.push(value))
   t.after(async () => { await host.shutdown(); await bridge.stop(); database.close(); await rm(root, { recursive: true, force: true }) })
   await host.start()
@@ -124,12 +126,20 @@ test('pinned DSH web Host reaches ready with its live profile', async t => {
   const workspaceBefore = JSON.parse(await readFile(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
   const workspaceIds = Object.keys(workspaceBefore.tables.workspaces)
   assert.equal(workspaceIds.length, 1, 'DSH service should register the App workspace')
+  await host.shutdown()
+  const runtimeStore = new DshRuntimeStore(root)
+  await runtimeStore.backupBundledProfile('0.2.1-rc.2')
+  const backup = join(runtimeStore.root, (await runtimeStore.status()).backup)
+  await rename(join(root, 'dsh'), join(root, 'original-dsh'))
+  await copyDshProfile(backup, join(root, 'dsh'))
+  await assert.rejects(lstat(join(root, 'dsh', 'profiles', 'node_modules')), { code: 'ENOENT' })
   bridge.clearDshControl()
-  await host.restart()
+  host = new DshHost(join(root, 'dsh'), join(root, 'workspace'), bridgeAddress, plugin, value => statuses.push(value))
+  await host.start()
   const restartDeadline = Date.now() + 30_000
   while (Date.now() < restartDeadline && host.getStatus().phase === 'starting') await new Promise(resolveWait => setTimeout(resolveWait, 100))
   assert.equal(host.getStatus().phase, 'ready', host.getStatus().detail)
-  assert.ok((await bridge.dshSessionRequest('list')).items.some(item => item.sessionId === ordinary.sessionId), 'restart must preserve sessions')
+  assert.ok((await bridge.dshSessionRequest('list')).items.some(item => item.sessionId === ordinary.sessionId), 'restoring a backup must preserve sessions')
   const workspaceAfter = JSON.parse(await readFile(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
   assert.deepEqual(Object.keys(workspaceAfter.tables.workspaces), workspaceIds, 'workspace identity must be reused')
   await assert.rejects(bridge.dshSessionRequest('stop-repair', { sessionId: ordinary.sessionId }), /Not an owned repair session/)

@@ -26,3 +26,13 @@ $r = "$env:LOCALAPPDATA\Programs\Thermal Agent\resources"
 ```
 
 诊断只检查全新 Profile 的启动与 Thermal 会话接口，不代表已有配置迁移、模型请求或 Icepak 验证通过。
+
+## r2：旧配置 Junction 备份修复
+
+用户提供的更新日志显示，r1 在 Windows 的全新 Profile 启动和 Thermal 会话接口探测已通过。但 App 启动旧配置时，`backupBundledProfile()` 复制 `profiles/node_modules/@agentclientprotocol/sdk` Junction，触发 EPERM 并阻断启动。这是另一处故障，不能通过补依赖或重装 r1 解决。
+
+r2 的备份与升级配置复制共用过滤规则：跳过共享的 `profiles/node_modules` 自动生成层，不遍历、不重新创建其中的 Junction。保留 Profile 配置、用户安装在各 Profile 下的插件、环境配置、存储和会话文件。失败时清理本次未完成的复制，备份完成前不记录版本成功。
+
+测试覆盖目录链接（Windows 上使用 Junction）、备份内容、恢复内容、候选版本配置复制；真实 DSH 集成测试从备份恢复后重新启动并检查原会话与工作区标识仍在。测试运行环境为 macOS，旧配置 Windows 覆盖安装仍需实机验证。
+
+新 Windows 日志还包含可选 otel/遥测插件告警，但整体启动探测为 passed；该告警不属于本次 EPERM 阻断，r2 未修改遥测实现。

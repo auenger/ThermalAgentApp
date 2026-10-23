@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, join, resolve, relative } from 'node:path'
 
 export interface DshReleaseManifest {
   schema: 1
@@ -38,6 +38,17 @@ async function inventory(root: string, prefix = ''): Promise<string[]> {
     if (files.length > 100_000) throw new Error('DSH runtime contains too many files')
   }
   return files
+}
+
+/** DSH rebuilds this shared resolution layer from the selected runtime on boot.
+ * Do not recreate its Windows Junctions, or retain links to an old installation.
+ * Keep profile manifests, user-installed per-profile modules, settings and sessions.
+ */
+export async function copyDshProfile(source: string, destination: string): Promise<void> {
+  await cp(source, destination, {
+    recursive: true, errorOnExist: true, force: false,
+    filter: path => relative(source, path) !== join('profiles', 'node_modules'),
+  })
 }
 
 /** Local release import: a digest verifies transfer integrity, not publisher identity. */
@@ -105,8 +116,13 @@ export class DshRuntimeStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') exists = false
       else throw error
     }
-    if (exists) await cp(this.profile(selected), join(this.root, backup), { recursive: true, errorOnExist: true, force: false })
-    await this.write({ ...state, bundledVersion: version, backup: exists ? backup : state.backup })
+    try {
+      if (exists) await copyDshProfile(this.profile(selected), join(this.root, backup))
+      await this.write({ ...state, bundledVersion: version, backup: exists ? backup : state.backup })
+    } catch (error) {
+      await rm(join(this.root, backup), { recursive: true, force: true })
+      throw error
+    }
   }
   async status() {
     const state = await this.read()
@@ -157,7 +173,11 @@ export class DshRuntimeStore {
     const candidate = { release: state.pending.release, profile: `dsh-profiles/${randomUUID()}` }
     await this.launch(candidate)
     await mkdir(this.profile(current), { recursive: true })
-    await cp(this.profile(current), this.profile(candidate), { recursive: true, errorOnExist: true, force: false })
+    try { await copyDshProfile(this.profile(current), this.profile(candidate)) }
+    catch (error) {
+      await rm(this.profile(candidate), { recursive: true, force: true })
+      throw error
+    }
     return { current, candidate }
   }
   async commit(current: DshSelection, candidate: DshSelection): Promise<void> {
