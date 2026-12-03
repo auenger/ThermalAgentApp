@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PluginStore, pluginEnvironmentDigest } from '../apps/core/dist/plugin-store.js'
+import { IcepakPluginClient } from '../apps/core/dist/icepak-plugin-client.js'
 
 const environment = { platform: 'win32', architecture: 'x64', versions: { python: '3.11.9', pyaedt: '0.18.1', aedt: '2025.2' } }
 const approved = ['engineering-copy-write', 'aedt-launch']
@@ -122,4 +123,55 @@ test('running validation excludes execution and switching; empty checks cannot c
   assert.equal((await validating).passed, false)
   const lease = f.store.acquire('icepak-pyaedt', environment)
   lease.release()
+})
+
+
+test('bundled Icepak release identities agree and can upgrade a retained 0.3.1 installation', async t => {
+  const f = await fixture(t)
+  const sourceRoot = new URL('../plugins/icepak-pyaedt/', import.meta.url)
+  const manifest = JSON.parse(await readFile(new URL('python/plugin.json', sourceRoot), 'utf8'))
+  const publicManifest = JSON.parse(await readFile(new URL('manifest.json', sourceRoot), 'utf8'))
+  assert.equal(manifest.version, publicManifest.version)
+  const health = await new IcepakPluginClient().health()
+  assert.equal(health.pluginVersion, manifest.version)
+  assert.notEqual(manifest.version, '0.3.1', 'CAD source changes require a new bundled plugin version')
+  const old = f.store.install(await f.source('0.3.1'))
+  await f.store.validate(old.digest, environment, pass)
+  f.store.activate(old.digest, environment, approved)
+  const staged = join(f.root, 'bundled')
+  await mkdir(staged)
+  await writeFile(join(staged, 'plugin.json'), JSON.stringify(manifest))
+  await cp(new URL('python/', sourceRoot), join(staged, 'python'), { recursive: true,
+    filter: path => !String(path).includes('__pycache__') && !/\.py[co]$/u.test(String(path)) })
+  const release = f.store.install(staged)
+  assert.equal(f.store.install(staged).digest, release.digest)
+  await f.store.validate(release.digest, environment, pass)
+  f.store.activate(release.digest, environment, approved)
+  const state = new PluginStore(f.home).list()
+  assert.equal(state.active['icepak-pyaedt'].current, release.digest)
+  assert.equal(state.active['icepak-pyaedt'].previous, old.digest)
+})
+
+test('bundled same-version revisions remain immutable, select current bundle and retain rollback', async t => {
+  const { PluginAdaptationController } = await import('../apps/core/dist/plugin-adaptation.js')
+  const f = await fixture(t)
+  const source = await f.source('0.3.1')
+  const old = f.store.install(source)
+  await f.store.validate(old.digest, environment, pass)
+  f.store.activate(old.digest, environment, approved)
+  await writeFile(join(source, 'python', 'adapter', '__main__.py'), "print('compatible update')")
+  assert.throws(() => f.store.install(source), /increment its version/)
+  const updated = f.store.install(source, { bundledRevision: true })
+  assert.notEqual(updated.digest, old.digest)
+  assert.equal(updated.manifest.version, old.manifest.version)
+  assert.equal(f.store.install(source, { bundledRevision: true }).digest, updated.digest)
+  f.store.verify(old.digest)
+  const controller = new PluginAdaptationController(f.store)
+  const policy = { enabled: true, trustedDigests: [old.digest, updated.digest], permissions: approved, preferredDigest: updated.digest }
+  const result = await controller.reconcile('icepak-pyaedt', environment, policy, pass)
+  assert.equal(result.digest, updated.digest)
+  assert.equal(result.status, 'activated')
+  assert.equal((await controller.reconcile('icepak-pyaedt', environment, policy, pass)).status, 'unchanged')
+  f.store.rollback('icepak-pyaedt', environment, approved)
+  assert.equal(new PluginStore(f.home).list().active['icepak-pyaedt'].current, old.digest)
 })

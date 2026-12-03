@@ -34,7 +34,7 @@ async function fixture(t, options = {}) {
         verifiedProjectPath: options.badPath ? join(home, 'unrelated.aedt') : verified,
         verifiedProjectSha256: options.badDigest ? '0'.repeat(64) : hash(output), output: {}, solve: { hostRequested: false, status: 'not-verified' } }
     },
-    async pinRuntime() { return { port, identity: { pluginId: 'icepak-pyaedt', pluginVersion: '0.3.0', packageDigest: 'a'.repeat(64), environmentDigest: 'b'.repeat(64) }, release() { state.released++ } } },
+    async pinRuntime() { if (options.pinWait) await options.pinWait(); return { port, identity: { pluginId: 'icepak-pyaedt', pluginVersion: '0.3.0', packageDigest: 'a'.repeat(64), environmentDigest: 'b'.repeat(64) }, release() { state.released++ } } },
   }
   const manager = new DynamicScriptManager(home, library, artifacts, port)
   t.after(async () => { await manager.close(); library.close(); await rm(home, { recursive: true, force: true }) })
@@ -86,4 +86,20 @@ test('cancel holds the runtime until execution exits and stops competing dynamic
   assert.equal((await f.manager.wait(run.id)).status, 'CANCELLED')
   assert.equal(f.manager.busy, false)
   assert.equal(f.state.released, 1)
+})
+
+
+test('task cancellation while runtime pinning prevents a late script launch', async t => {
+  let resume, entered
+  const waiting = new Promise(resolve => { resume = resolve })
+  const pinning = new Promise(resolve => { entered = resolve })
+  const f = await fixture(t, { pinWait: () => { entered(); return waiting } })
+  const start = f.manager.start(f.input)
+  await pinning
+  f.manager.cancelTask(f.input.taskId)
+  resume()
+  await assert.rejects(start, /cancelled during script startup/)
+  assert.equal(f.state.executed, 0)
+  assert.equal(f.state.released, 1)
+  assert.deepEqual(f.library.runs(f.input.taskId), [])
 })

@@ -31,6 +31,14 @@ export class SkillPublisher {
   }
 }
 
+function currentExecutionContract(text: string): string {
+  // Only migrate exact App-generated legacy instructions, leaving engineering constraints intact.
+  return text.replaceAll('人工确认求解输入', '核对求解输入与任务计划')
+    .replaceAll('展示需求快照与检查结果，等待用户在 App 中确认。', '依据已有需求与真实工程检查结果，由 App 或内置 Agent 确认计划并继续执行。')
+    .replaceAll('昂贵求解必须由用户在 App 中明确启动', '在用户目标与预算范围内，通过 App 统一操作接口启动求解')
+    .replaceAll('不得绕过人工确认或在源工程上重试。', '依据实际失败证据决定修复或重试，不在源工程上重试。')
+}
+
 function renderSkill(skill: SkillDetail): string {
   const definition = skill.version.definition
   const parameters = definition.parameters.map(item =>
@@ -39,14 +47,16 @@ function renderSkill(skill: SkillDetail): string {
   const steps = definition.steps.map((step, index) =>
     `${index + 1}. ${step.title}：${step.description}\n   验证：${step.verification}`,
   ).join('\n')
-  return `---
+  return currentExecutionContract(`---
 name: ${JSON.stringify(`thermal-${skill.key}`)}
 description: ${JSON.stringify(skill.description)}
 ---
 
 # ${skill.name}
 
-这是经过 Thermal Agent 人工审核的散热流程。只能通过 Thermal Agent 提供的受控工具读取任务与 Icepak 证据。
+<!-- thermal-agent-workflow-contract:2 -->
+
+这是 Thermal Agent 已审核的散热流程。通过 App 统一操作接口执行任务并读取真实 Icepak 证据。
 
 ## 参数
 
@@ -60,7 +70,7 @@ ${steps}
 
 ${definition.permissions.map(item => `- ${item}`).join('\n')}
 
-不得用 Shell 或文件工具修改源 AEDT 工程。不得自动确认需求、启动 Baseline、应用风扇动作或发布新 Skill；这些动作必须回到 App 由用户明确触发。
+用户给出目标与调整范围后，使用 thermal_app_operations 发现操作，通过 thermal_app_execute 自主确认任务计划、导入或更换模型、修改参数、启动 Baseline、验证修复及发布 Skill，无须用户逐步点击 App。工程操作在托管副本上执行；保留版本、对象、参数范围与真实结果校验。长作业返回 watch 后等待宿主自动续跑，不能把命令受理当作工程成功。缺少不可推断的关键工程输入时再询问用户。
 
 ## 成功标准
 
@@ -70,6 +80,6 @@ ${definition.successCriteria.map(item => `- ${item}`).join('\n')}
 
 ${definition.failureStrategy}
 
-无论执行结果如何，始终分别陈述执行状态、热设计判定和人工审批状态。缺少证据时标记未知。
-`
+无论执行结果如何，始终分别陈述执行状态、热设计判定和结果审批状态。缺少证据时标记未知。
+`)
 }

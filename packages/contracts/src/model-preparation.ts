@@ -133,6 +133,8 @@ export interface ModelPluginResult {
   environment: Record<string, unknown>
   artifacts: Array<{ role: string; path: string }>
   validation?: {
+    readbackVerified?: boolean
+    warnings?: Array<{ code: string; message: string; scope?: string; incomplete?: boolean }>
     verified: boolean
     checks: string[]
     selfContained: boolean
@@ -217,34 +219,56 @@ export function parseThermalModelSpec(value: unknown): ThermalModelSpec {
     author: typeof v.author === 'string' ? v.author.trim().slice(0, 2000) : '', reason: typeof v.reason === 'string' ? v.reason.trim().slice(0, 2000) : '' }
 }
 
-export function validateThermalModelSpec(spec: ThermalModelSpec, inspection: CadInspection): string[] {
-  const issues: string[] = []
+export interface ThermalModelIssue { code: string; objectKey?: string; fieldPath: string; message: string }
+
+export function validateThermalModelSpecIssues(spec: ThermalModelSpec, inspection: CadInspection): ThermalModelIssue[] {
+  const issues: ThermalModelIssue[] = []
+  const add = (code: string, fieldPath: string, message: string, objectKey?: string) => issues.push({ code, fieldPath, message, ...(objectKey ? { objectKey } : {}) })
   const catalog = inspection.catalog
-  if (inspection.status !== 'SUCCEEDED' || !catalog || !inspection.projectSha256 || spec.inspectionId !== inspection.id || spec.sourceSha256 !== inspection.sourceSha256 || spec.catalogSha256 !== inspection.catalogSha256) return ['导入工程/对象清单身份不一致或尚未导入成功']
-  if (spec.aedtVersion !== inspection.version || spec.units !== catalog.units) issues.push('AEDT 版本或单位与导入工程不一致')
-  if (!spec.author.trim() || !spec.reason.trim()) issues.push('请填写记录人和建模依据')
-  if (!spec.dimensionsConfirmed) issues.push('请核对并确认模型单位与尺寸')
-  if (!spec.assumptionsConfirmed || !spec.contactNotes.trim()) issues.push('请核对接触、间隙和模板假设，并填写接触说明')
-  if (catalog.diagnostics.some(d => d.severity === 'ERROR')) issues.push('CAD 存在尚未解决的致命几何问题')
+  if (inspection.status !== 'SUCCEEDED' || !catalog || !inspection.projectSha256 || spec.inspectionId !== inspection.id || spec.sourceSha256 !== inspection.sourceSha256 || spec.catalogSha256 !== inspection.catalogSha256) {
+    add('IMPORT_IDENTITY', 'inspectionId', '导入工程/对象清单身份不一致或尚未导入成功'); return issues
+  }
+  if (spec.aedtVersion !== inspection.version || spec.units !== catalog.units) add('IMPORT_UNITS', 'dimensionsConfirmed', 'AEDT 版本或单位与导入工程不一致')
+  if (!spec.author.trim() || !spec.reason.trim()) add('RECORD_REQUIRED', !spec.author.trim() ? 'author' : 'reason', '请填写记录人和建模依据')
+  if (!spec.dimensionsConfirmed) add('DIMENSIONS_REQUIRED', 'dimensionsConfirmed', '请核对并确认模型单位与尺寸')
+  if (!spec.assumptionsConfirmed || !spec.contactNotes.trim()) add('CONTACT_REQUIRED', !spec.contactNotes.trim() ? 'contactNotes' : 'assumptionsConfirmed', '请核对接触、间隙和模板假设，并填写接触说明')
+  if (catalog.diagnostics.some(d => d.severity === 'ERROR')) add('GEOMETRY_ERROR', 'inspectionId', 'CAD 存在尚未解决的致命几何问题')
   const catalogKeys = new Set(catalog.objects.map(o => o.key))
-  if (spec.objects.length !== catalogKeys.size || spec.objects.some(o => !catalogKeys.has(o.objectKey))) issues.push('实体映射缺失或引用了其他导入版本')
+  if (spec.objects.length !== catalogKeys.size || new Set(spec.objects.map(o => o.objectKey)).size !== catalogKeys.size || spec.objects.some(o => !catalogKeys.has(o.objectKey))) add('OBJECT_MAPPING', 'objects', '实体映射缺失或引用了其他导入版本')
   let power = 0
   let monitors = 0
   for (const o of spec.objects) {
     const name = catalog.objects.find(c => c.key === o.objectKey)?.name ?? o.objectKey
-    if (!o.included) { if (o.role !== 'EXCLUDED' || !o.exclusionReason.trim() || o.monitor || o.powerW.value !== 0) issues.push(`${name}：排除对象须说明原因且不能发热/监测`); continue }
-    if (o.role === 'EXCLUDED' || catalog.objects.find(c => c.key === o.objectKey)?.type !== 'Solid') issues.push(`${name}：首版仅支持固体实体参与计算`)
-    if (!(THERMAL_MODEL_MATERIALS as readonly string[]).includes(o.material.value) || !o.material.confirmed) issues.push(`${name}：请选择并确认材料`)
-    if (o.role === 'HEAT_SOURCE') { power += o.powerW.value; if (o.powerW.value <= 0 || !o.powerW.confirmed) issues.push(`${name}：请填写并确认热源功率`) }
-    else if (o.powerW.value !== 0) issues.push(`${name}：非热源不能施加功率`)
+    if (!o.included) { if (o.role !== 'EXCLUDED' || !o.exclusionReason.trim() || o.monitor || o.powerW.value !== 0) add('EXCLUSION_REASON', 'exclusionReason', `${name}：排除对象须说明原因且不能发热/监测`, o.objectKey); continue }
+    if (o.role === 'EXCLUDED' || catalog.objects.find(c => c.key === o.objectKey)?.type !== 'Solid') add('SOLID_REQUIRED', 'role', `${name}：首版仅支持固体实体参与计算`, o.objectKey)
+    if (!(THERMAL_MODEL_MATERIALS as readonly string[]).includes(o.material.value) || !o.material.confirmed) add('MATERIAL_REQUIRED', 'material', `${name}：请选择并确认材料`, o.objectKey)
+    if (o.role === 'HEAT_SOURCE') { power += o.powerW.value; if (!Number.isFinite(o.powerW.value) || o.powerW.value <= 0 || o.powerW.value > 1e7 || !o.powerW.confirmed) add('POWER_REQUIRED', 'powerW', `${name}：请填写并确认热源功率`, o.objectKey) }
+    else if (o.powerW.value !== 0) add('POWER_ROLE', 'role', `${name}：非热源不能施加功率`, o.objectKey)
     if (o.monitor) monitors++
   }
-  if (power <= 0) issues.push('至少需要一个正功率热源')
-  if (!monitors) issues.push('至少选择一个实体温度监测')
-  for (const key of ['ambientTemperatureC', 'gravity', 'regionPaddingPercent', 'regionMinPaddingMm', 'meshLevel', 'maxIterations', 'flowConvergence', 'energyConvergence'] as const) {
-    if (!spec[key].confirmed) issues.push(`${key} 尚未确认（来源：${spec[key].source}）`)
+  if (!Number.isFinite(power) || power <= 0) add('HEAT_SOURCE_REQUIRED', 'objects', '至少需要一个正功率热源')
+  if (!monitors) add('MONITOR_REQUIRED', 'objects', '至少选择一个实体温度监测')
+  const numericRules = [
+    ['ambientTemperatureC', '环境温度 °C', -100, 500, false],
+    ['regionPaddingPercent', '计算域余量 %', 10, 1000, false],
+    ['regionMinPaddingMm', '最小余量 mm', 1, 10000, false],
+    ['meshLevel', '网格等级', 1, 5, true],
+    ['maxIterations', '最大迭代数', 10, 10000, true],
+    ['flowConvergence', '流动收敛阈值', 1e-12, 0.1, false],
+    ['energyConvergence', '能量收敛阈值', 1e-12, 0.1, false],
+  ] as const
+  for (const [key, label, min, max, integer] of numericRules) {
+    const field = spec[key]
+    if (!Number.isFinite(field.value) || field.value < min || field.value > max || integer && !Number.isInteger(field.value)) add('VALUE_RANGE', key, `${label}须填写${integer ? '整数，' : ''}范围 ${min}–${max}`)
+    else if (!field.confirmed) add('VALUE_CONFIRMATION', key, `${label}尚未确认`)
   }
+  if (!['-X', '+X', '-Y', '+Y', '-Z', '+Z'].includes(spec.gravity.value) || !spec.gravity.confirmed) add('VALUE_CONFIRMATION', 'gravity', '请核对并确认重力方向')
+  if (!Number.isFinite(spec.targetTmaxC) || spec.targetTmaxC < -100 || spec.targetTmaxC > 1000) add('VALUE_RANGE', 'targetTmaxC', '温度目标须填写在 -100–1000 °C 范围内')
   return issues
+}
+
+export function validateThermalModelSpec(spec: ThermalModelSpec, inspection: CadInspection): string[] {
+  return validateThermalModelSpecIssues(spec, inspection).map(issue => issue.message)
 }
 
 export function createThermalModelSpec(inspection: CadInspection): ThermalModelSpec {

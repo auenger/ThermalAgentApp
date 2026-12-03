@@ -151,7 +151,7 @@ export class PluginStore {
     return new Promise(resolve => this.drained.add(resolve))
   }
 
-  install(source: string): PluginRevision {
+  install(source: string, options: { bundledRevision?: boolean } = {}): PluginRevision {
     if (this.draining) throw new Error('Plugin store is closing')
     const collected = collect(resolve(source))
     const manifestFile = collected.find(file => file.path === 'plugin.json')
@@ -163,7 +163,8 @@ export class PluginStore {
     const digest = hash(stable(files))
     const existing = this.state.revisions[digest]
     if (existing) { this.verify(digest); return structuredClone(existing) }
-    if (Object.values(this.state.revisions).some(item => item.manifest.id === manifest.id && item.manifest.version === manifest.version)) {
+    // Bundled upgrades retain immutable digest identities even when the release version was reused.
+    if (!options.bundledRevision && Object.values(this.state.revisions).some(item => item.manifest.id === manifest.id && item.manifest.version === manifest.version)) {
       throw new Error('A plugin version cannot be replaced with different bytes; increment its version')
     }
     const staging = join(this.home, `staging-${randomUUID()}`), destination = join(this.packages, digest)

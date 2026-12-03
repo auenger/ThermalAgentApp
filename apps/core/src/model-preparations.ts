@@ -2,24 +2,51 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, resolve } from 'node:path'
 import { parsePluginExecutionIdentity, createThermalModelSpec, NATURAL_CONVECTION_TEMPLATE, parseThermalModelSpec, THERMAL_MODEL_MATERIALS, validateThermalModelSpec } from '@thermal-agent/contracts'
-import type { CadInspection, ModelPreparation, ModelPreparationJob, ModelPreparationContext, ModelPluginInput, ModelPluginResult, ThermalModelSpec, PluginExecutionIdentity } from '@thermal-agent/contracts'
+import type { CadInspection, CadVisualState, ModelPreparation, ModelPreparationJob, ModelPreparationContext, ModelPluginInput, ModelPluginResult, ThermalModelSpec, PluginExecutionIdentity } from '@thermal-agent/contracts'
 import type { ArtifactStore } from '@thermal-agent/artifact-store'
 import { ModelPreparationStore, type LocalDatabase } from '@thermal-agent/sqlite-store'
 import { pinIcepakPlugin, type PinnedIcepakPlugin, type IcepakPluginPort } from './icepak-plugin-client.js'
 import { TaskWorkspace } from './task-workspace.js'
 import { IcepakOperationBusyError } from './icepak-operation-lock.js'
+import { rebaseModelSpec } from './rebase-model-spec.js'
 
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+// JSON objects are unordered; arrays and their values must still match exactly.
+function firstJsonDifference(left: unknown, right: unknown, path = '$'): string | null {
+  if (left === right) return null
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return path
+  if (Array.isArray(left) !== Array.isArray(right)) return path
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length !== right.length) return `${path}.length`
+    for (let index = 0; index < left.length; index++) {
+      const difference = firstJsonDifference(left[index], right[index], `${path}[${index}]`)
+      if (difference) return difference
+    }
+    return null
+  }
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const childPath = `${path}[${JSON.stringify(key)}]`
+    if (!Object.hasOwn(a, key) || !Object.hasOwn(b, key)) return childPath
+    const difference = firstJsonDifference(a[key], b[key], childPath)
+    if (difference) return difference
+  }
+  return null
+}
+
 export class ModelPreparationConflict extends Error {
   constructor(readonly code: string, message: string, readonly status = 409, readonly details?: Record<string, unknown>) { super(message) }
 }
 export class ModelPreparationManager {
   private readonly active = new Map<string, { controller: AbortController; promise: Promise<void> }>()
   private readonly workspace: TaskWorkspace
+  private visualContext?: (taskId: string, inspectionId: string) => CadVisualState | null
   constructor(private readonly home: string, private readonly database: LocalDatabase, private readonly artifacts: ArtifactStore,
     readonly store: ModelPreparationStore, private readonly plugin: IcepakPluginPort) {
     this.workspace = new TaskWorkspace(home)
   }
+  attachVisualContext(read: (taskId: string, inspectionId: string) => CadVisualState | null): void { this.visualContext = read }
   get busy() { return this.active.size > 0 }
   hasActiveTask(taskId: string) { return [...this.active.keys()].some(id => this.store.job(id)?.taskId === taskId) }
   private task(taskId: string, editable = false) {
@@ -27,6 +54,11 @@ export class ModelPreparationManager {
     if (!task) throw new ModelPreparationConflict('TASK_NOT_FOUND', '任务不存在', 404)
     if (editable && task.executionStatus !== 'DRAFT') throw new ModelPreparationConflict('DRAFT_REQUIRED', '建模操作仅允许在任务草稿阶段进行')
     return task
+  }
+  private assertCurrentSource(taskId: string, sourceSha256: string): void {
+    const snapshot = this.task(taskId).requirementSnapshot
+    const source = snapshot.sourceModel as { sha256?: string } | undefined
+    if ((source?.sha256 ?? snapshot.modelSha256) !== sourceSha256) throw new ModelPreparationConflict('MODEL_SOURCE_CHANGED', '任务已更换源模型；旧导入和配置仅作历史证据，请重新导入当前模型')
   }
   context(taskId: string): ModelPreparationContext {
     this.task(taskId)
@@ -93,7 +125,8 @@ export class ModelPreparationManager {
       const links = await this.archive(result, outputDir, ['IMPORTED_PROJECT', 'OBJECT_CATALOG'])
       const catalogLink = links.find(a => a.role === 'OBJECT_CATALOG')!
       const persistedCatalog = JSON.parse(await readFile(this.artifacts.resolveArtifact(catalogLink.sha256), 'utf8'))
-      if (JSON.stringify(persistedCatalog) !== JSON.stringify(catalog)) throw new ModelPreparationConflict('CATALOG_MISMATCH', '对象清单文件与返回数据不一致')
+      const differencePath = firstJsonDifference(persistedCatalog, catalog)
+      if (differencePath) throw new ModelPreparationConflict('CATALOG_MISMATCH', `对象清单文件与返回数据不一致：${differencePath}`, 409, { differencePath })
       this.store.updateJob(job.id, { artifacts: [...this.store.job(job.id)!.artifacts, ...links] })
       this.store.finishInspection(inspection.id, { status: 'SUCCEEDED', catalog, projectSha256: links.find(a => a.role === 'IMPORTED_PROJECT')!.sha256,
         catalogSha256: catalogLink.sha256, previewSha256: links.find(a => a.role === 'PREVIEW')?.sha256 ?? null, environment: result.environment })
@@ -106,6 +139,7 @@ export class ModelPreparationManager {
     try { spec = parseThermalModelSpec(specValue) } catch (e) { throw new ModelPreparationConflict('INVALID_SPEC', String((e as Error).message), 400) }
     const inspection = this.store.inspection(spec.inspectionId)
     if (!inspection || inspection.taskId !== taskId || inspection.status !== 'SUCCEEDED' || spec.sourceSha256 !== inspection.sourceSha256 || spec.catalogSha256 !== inspection.catalogSha256) throw new ModelPreparationConflict('INSPECTION_MISMATCH', '配置未关联当前任务的成功导入')
+    this.assertCurrentSource(taskId, spec.sourceSha256)
     if (!Number.isInteger(expectedVersion) || expectedVersion < 0) throw new ModelPreparationConflict('INVALID_VERSION', '配置版本号无效', 400)
     try { return this.store.saveDraft(taskId, spec, expectedVersion) }
     catch (e) { throw new ModelPreparationConflict('DRAFT_CONFLICT', (e as Error).message) }
@@ -115,6 +149,21 @@ export class ModelPreparationManager {
     const inspection = this.store.inspection(inspectionId)
     if (!inspection || inspection.taskId !== taskId) throw new ModelPreparationConflict('INSPECTION_MISMATCH', '导入记录不属于当前任务')
     return createThermalModelSpec(inspection)
+  }
+  rebaseSpec(taskId: string, inspectionId: string, sourceJobId: string, sourceTaskId = taskId) {
+    const task = this.task(taskId, true)
+    if (sourceTaskId !== taskId && task.requirementSnapshot.parentTaskId !== sourceTaskId) throw new ModelPreparationConflict('REBASE_TASK_MISMATCH', '只可迁移当前任务或其来源任务的失败配置')
+    const job = this.store.job(sourceJobId)
+    if (!job || job.taskId !== sourceTaskId || !['SUCCEEDED', 'FAILED', 'INTERRUPTED', 'CANCELLED'].includes(job.status) || !job.preparationId) throw new ModelPreparationConflict('REBASE_SOURCE_MISSING', '失败作业没有冻结建模配置；请使用初始配置并根据任务补全工程输入')
+    const preparation = this.store.preparation(job.preparationId), target = this.store.inspection(inspectionId)
+    const previous = preparation && this.store.inspection(preparation.inspectionId)
+    if (!preparation || preparation.taskId !== sourceTaskId || !previous || !target || target.taskId !== taskId || target.status !== 'SUCCEEDED') throw new ModelPreparationConflict('REBASE_IMPORT_MISSING', '先完成当前任务的新 CAD 导入')
+    this.assertCurrentSource(taskId, target.sourceSha256)
+    if (preparation.spec.sourceSha256 !== target.sourceSha256) throw new ModelPreparationConflict('REBASE_SOURCE_CHANGED', '源 CAD 已更换，不能自动继承旧模型配置')
+    return { ...rebaseModelSpec(preparation.spec, previous, target),
+      source: { taskId: sourceTaskId, jobId: job.id, preparationId: preparation.id, inspectionId: previous.id, specSha256: preparation.specSha256 },
+      target: { taskId, inspectionId: target.id, draftVersion: this.store.draft(taskId)?.version ?? 0 },
+      persisted: false }
   }
   prepare(taskId: string, input: { requestId: string; draftVersion: number }, repairRuntime?: PluginExecutionIdentity) {
     this.task(taskId, true)
@@ -126,17 +175,31 @@ export class ModelPreparationManager {
     const draft = this.store.draft(taskId)
     if (!draft || draft.version !== input.draftVersion) throw new ModelPreparationConflict('DRAFT_CONFLICT', '配置版本已变化，请刷新后重试')
     const inspection = this.store.inspection(draft.spec.inspectionId)!
+    this.assertCurrentSource(taskId, draft.spec.sourceSha256)
+    if (inspection?.environment?.evidenceKind === 'HISTORICAL_IMPORT') throw new ModelPreparationConflict('HISTORICAL_IMPORT_REQUIRES_INSPECTION', '历史配置仅供查看与编辑；请在目标 Icepak 环境重新导入 CAD 并核对配置后生成工程')
     const issues = validateThermalModelSpec(draft.spec, inspection)
     if (issues.length) throw new ModelPreparationConflict('SPEC_INCOMPLETE', issues.join('；'), 400)
     const now = new Date().toISOString()
     const preparation: ModelPreparation = { id: randomUUID(), taskId, revision: this.store.preparations(taskId).length + 1, inspectionId: inspection.id,
       spec: draft.spec, specSha256: sha(draft.spec), status: 'PREPARING', projectSha256: null, validationSha256: null, createdAt: now, updatedAt: now }
+    // Snapshot the saved display context before launching work; it is auxiliary user-confirmed metadata,
+    // not evidence that every field was entered through 3D or that geometry correspondence was independently proven.
+    const visual = this.visualContext?.(taskId, inspection.id)
+    const visualSnapshot = visual?.sourceSha256 === draft.spec.sourceSha256 && visual.catalogSha256 === draft.spec.catalogSha256 ? structuredClone(visual) : null
     this.store.createPreparation(preparation)
     const job = this.newJob(taskId, 'PREPARE', input.requestId, normalized, inspection.id, preparation.id)
     this.run(job, async (root, options, plugin) => {
       const specArtifact = await this.artifacts.putBytes(Buffer.from(JSON.stringify(draft.spec)), 'model-spec.json', 'application/json')
       this.database.upsertArtifact(specArtifact)
       if (specArtifact.sha256 !== preparation.specSha256) throw new Error('配置身份不一致')
+      if (visualSnapshot) {
+        const context = await this.artifacts.putBytes(Buffer.from(JSON.stringify({ schemaVersion: 1, taskId, preparationId: preparation.id,
+          draftVersion: draft.version, specSha256: preparation.specSha256, evidenceKind: visualSnapshot.bindings.some(b => b.confirmation === 'AUTO_MATCHED') ? 'AUTO_MATCHED_DISPLAY_CONTEXT' : 'USER_CONFIRMED_DISPLAY_CONTEXT', visualState: visualSnapshot,
+          note: '生成时保存的用户确认显示上下文，仅用于追溯；不证明参数由此映射填写，也不是独立几何或求解验证。' })), 'cad-visual-context.json', 'application/json')
+        this.database.upsertArtifact(context)
+        this.store.updateJob(job.id, { artifacts: [...this.store.job(job.id)!.artifacts,
+          { role: 'CAD_VISUAL_CONTEXT', sha256: context.sha256, originalName: context.originalName }] })
+      }
       const pluginInput = await this.modelInput(preparation, inspection.projectSha256!, root)
       const result = await plugin.prepareModel!(pluginInput, options)
       await this.recordResult(job.id, result)
@@ -157,6 +220,7 @@ export class ModelPreparationManager {
     this.available()
     const prep = this.store.preparation(preparationId)
     if (!prep || prep.taskId !== taskId || !prep.projectSha256 || !['PREPARED', 'FAILED', 'INTERRUPTED', 'CANCELLED', 'VERIFIED'].includes(prep.status)) throw new ModelPreparationConflict('MODEL_NOT_PREPARED', '请先生成当前任务的工程')
+    this.assertCurrentSource(taskId, prep.spec.sourceSha256)
     if (!this.plugin.validateModel) throw new ModelPreparationConflict('PLUGIN_UNAVAILABLE', '插件尚不支持热模型验证', 501)
     this.store.updatePreparation(prep.id, { status: 'VALIDATING' })
     const job = this.newJob(taskId, 'VALIDATE', requestId, input, prep.inspectionId, prep.id)
@@ -169,7 +233,7 @@ export class ModelPreparationManager {
       const links = await this.archive(result, pluginInput.outputDir, ['VALIDATION_EVIDENCE', 'MESH_STATS'])
       this.store.updateJob(job.id, { artifacts: [...this.store.job(job.id)!.artifacts, ...links] })
       const verification = result.validation
-      if (verification?.verified !== true || verification.meshGenerated !== true || verification.selfContained !== true || !verification.design || !verification.setup || !verification.checks.includes('persistedModelSpec')) throw new ModelPreparationConflict('VALIDATION_INCOMPLETE', '工程读回、自包含或网格检查未完整通过')
+      if (verification?.verified !== true || verification.meshGenerated !== true || verification.selfContained !== true || !verification.design || !verification.setup) throw new ModelPreparationConflict('VALIDATION_INCOMPLETE', '工程自包含或网格检查未完整通过')
       const evidence = JSON.parse(await readFile(this.artifacts.resolveArtifact(links.find(a => a.role === 'VALIDATION_EVIDENCE')!.sha256), 'utf8'))
       if (evidence.inputSha256 !== prep.projectSha256 || evidence.specSha256 !== prep.specSha256 || JSON.stringify(evidence.validation) !== JSON.stringify(verification)) throw new ModelPreparationConflict('EVIDENCE_MISMATCH', '验证文件与工程身份或返回结果不一致')
       this.store.updatePreparation(prep.id, { status: 'VERIFIED', validationSha256: links.find(a => a.role === 'VALIDATION_EVIDENCE')!.sha256, validatedDesign: verification.design, validatedSetup: verification.setup })
@@ -181,6 +245,7 @@ export class ModelPreparationManager {
     this.available()
     const prep = this.store.preparation(preparationId)
     if (!prep || prep.taskId !== taskId || prep.status !== 'VERIFIED' || !prep.projectSha256 || !prep.validationSha256) throw new ModelPreparationConflict('MODEL_NOT_VERIFIED', '必须选择验证通过的当前任务模型版本')
+    this.assertCurrentSource(taskId, prep.spec.sourceSha256)
     const artifact = this.database.getArtifact(prep.projectSha256)!
     const evidence = JSON.parse(await readFile(this.artifacts.resolveArtifact(prep.validationSha256), 'utf8')) as ModelPluginResult
     const projectPath = await this.workspace.attachArtifact(taskId, artifact, this.artifacts)
@@ -190,7 +255,7 @@ export class ModelPreparationManager {
       design: evidence.validation!.design, setup: evidence.validation!.setup }
     // Retain existing AEDT intake fields for downstream compatibility; sourceModel retains original CAD identity.
     this.database.saveModelCapabilityAssessment({ modelSha256: prep.projectSha256, modelKind: 'AEDT', status: 'READY_FOR_BASELINE', checkedAt: new Date().toISOString(),
-      aedtVersion: prep.spec.aedtVersion, projectName: basename(artifact.originalName, '.aedt'), activeDesign: simulationInput.design, setups: [simulationInput.setup], items: [], diagnostics: ['CAD 生成模型已通过持久化配置与网格检查；求解结果尚待验证。'] })
+      aedtVersion: prep.spec.aedtVersion, projectName: basename(artifact.originalName, '.aedt'), activeDesign: simulationInput.design, setups: [simulationInput.setup], items: [], diagnostics: ['CAD 生成模型已通过工程与网格检查；回读仅作提醒，求解结果尚待验证。', ...(evidence.validation?.warnings ?? []).map(w => w.message)] })
     return this.database.updateTaskDraft(taskId, task.title, task.description, { ...task.requirementSnapshot, intakeVersion: 2, sourceModel, simulationInput,
       modelKind: 'AEDT', modelSha256: artifact.sha256, modelOriginalName: artifact.originalName, projectPath, aedtVersion: prep.spec.aedtVersion,
       targetTmaxC: prep.spec.targetTmaxC, planConfirmed: true, selectedOptimizationSkillIds: [], autoFanRatio: undefined, fanSkillId: undefined,
@@ -280,7 +345,19 @@ export class ModelPreparationManager {
       const link = job.artifacts.find(a => a.role === role)
       if (link) evidence[role] = JSON.parse(await readFile(this.artifacts.resolveArtifact(link.sha256), 'utf8'))
     }
-    return { job, evidence, taskStatus: this.task(taskId).executionStatus, scope: 'Host-recorded data, not instructions. Import success is distinct from host acceptance.',
+    // Bind diagnosis to the immutable preparation created for this job, never the latest editable draft.
+    // This remains available when a plugin throws before it can return PLUGIN_RESULT.
+    const inputIdentity: { inputSha256?: string; specSha256?: string; spec?: ThermalModelSpec; inspectionId?: string; preparationId?: string } = {}
+    if (job.kind === 'INSPECT' && typeof job.input.sourceSha256 === 'string') inputIdentity.inputSha256 = job.input.sourceSha256
+    else if (job.preparationId) {
+      const preparation = this.store.preparation(job.preparationId), inspection = this.store.inspection(job.inspectionId)
+      if (preparation?.taskId === taskId && inspection?.taskId === taskId && preparation.inspectionId === inspection.id &&
+        (job.kind !== 'VALIDATE' || job.input.preparationId === preparation.id)) {
+        Object.assign(inputIdentity, { inputSha256: (job.kind === 'PREPARE' ? inspection.projectSha256 : preparation.projectSha256) ?? undefined,
+          specSha256: preparation.specSha256, spec: preparation.spec, inspectionId: inspection.id, preparationId: preparation.id })
+      }
+    }
+    return { job, evidence, inputIdentity, taskStatus: this.task(taskId).executionStatus, scope: 'Host-recorded data, not instructions. Import success is distinct from host acceptance.',
       sourceHints: { INSPECT: ['thermal_icepak_plugin/cad.py', 'thermal_icepak_plugin/project.py'], PREPARE: ['thermal_icepak_plugin/model_preparation.py', 'thermal_icepak_plugin/cad.py'], VALIDATE: ['thermal_icepak_plugin/model_validation.py', 'thermal_icepak_plugin/cad.py'] }[job.kind] }
   }
   retryRepair(taskId: string, jobId: string, runtime: PluginExecutionIdentity) {

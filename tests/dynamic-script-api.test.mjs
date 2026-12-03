@@ -95,7 +95,7 @@ test('authenticated DSH bridge uses the same dynamic service and cannot supply e
   assert.equal((await call(`/v1/tasks/${task.id}/script-runs`, { scriptId: staged.body.script.id, parameters: { power: 30 }, evidence: { status: 'SUCCEEDED' } })).status, 409)
 })
 
-test('iteration draft cannot be started through DSH; App approval binds the task version and budget', async t => {
+test('DSH starts iterations through the shared service while task version and budget checks remain enforced', async t => {
   const f = await fixture(t), task = f.task()
   const staged = await f.request('/api/dynamic-scripts', definition)
   const plan = { scriptId: staged.data.script.id, parameters: { power: 20 }, adjustable: [{ name: 'power', minimum: 0, maximum: 40, step: 10, minimumStep: 1 }],
@@ -105,11 +105,10 @@ test('iteration draft cannot be started through DSH; App approval binds the task
   const id = created.data.iteration.id
   const bridge = new ThermalToolsBridge(f.home, f.app.database, f.port, f.app.nodeIdentity.nodeId, undefined, f.app.dynamicScripts)
   const address = await bridge.start(); t.after(() => bridge.stop())
-  const denied = await fetch(`${address.url}/v1/tasks/${task.id}/script-iterations/${id}/start`, { method: 'POST', headers: { Authorization: `Bearer ${address.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedTaskVersion: task.version }) })
-  assert.equal(denied.status, 409)
+  const startThroughDsh = expectedTaskVersion => fetch(`${address.url}/v1/tasks/${task.id}/script-iterations/${id}/start`, { method: 'POST', headers: { Authorization: `Bearer ${address.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedTaskVersion }) })
+  assert.equal((await startThroughDsh(task.version + 1)).status, 409)
   assert.equal(f.app.dynamicScripts.library.iteration(id).status, 'DRAFT')
-  assert.equal((await f.request(`/api/tasks/${task.id}/script-iterations/${id}/start`, { expectedTaskVersion: task.version + 1 })).status, 409)
-  const started = await f.request(`/api/tasks/${task.id}/script-iterations/${id}/start`, { expectedTaskVersion: task.version })
+  const started = await startThroughDsh(task.version)
   assert.equal(started.status, 202)
   const done = await f.app.dynamicScripts.iterations.wait(id)
   assert.equal(done.stopReason, 'TARGET_REACHED')
@@ -171,7 +170,7 @@ test('App harness reports live availability and task evidence without executing 
   const get = path => fetch(`${address.url}${path}`, { headers: { Authorization: `Bearer ${address.token}` } })
   const result = await (await get(`/v1/harness?taskId=${task.id}`)).json()
   assert.equal(result.guide.schemaVersion, 1)
-  assert.deepEqual(result.availability, { dynamicScripts: true, managedPlugins: true })
+  assert.deepEqual(result.availability, { dynamicScripts: true, managedPlugins: true, appOperations: false, autonomy: 'agent-driven' })
   assert.equal(result.task.planConfirmed, false)
   assert.equal(result.task.source.sha256, f.original.sha256)
   assert.equal(result.runtime.automaticRepairApply, false)

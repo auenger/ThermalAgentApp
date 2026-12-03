@@ -106,7 +106,6 @@ export class DynamicScriptService {
           this.iterations.cancel(iteration.id)
           return { status: 202, body: { iteration: this.library.iteration(iteration.id), cancellationRequested: true } }
         }
-        if (channel !== 'app') throw new Error('AI 只能准备迭代计划，启动求解需用户在 App 确认预算和参数范围')
         const value = object(body)
         if (value.expectedTaskVersion !== task.version || task.requirementSnapshot.planConfirmed !== true) throw new Error('任务或确认状态已变化，请刷新后确认')
         if (task.requirementSnapshot.modelSha256 !== iteration.projectSha256 || task.requirementSnapshot.aedtVersion !== iteration.aedtVersion) throw new Error('迭代输入工程或环境已变化，请重新准备计划')

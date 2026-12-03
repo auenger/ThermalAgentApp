@@ -3,6 +3,7 @@ import { PluginStore, pluginEnvironmentDigest, type PluginLease, type PluginVali
 
 /** Supplied by the host's trust policy, never by an Agent tool call. */
 export interface PluginAdaptationPolicy {
+  preferredDigest?: string
   enabled: boolean
   trustedDigests: readonly string[]
   permissions: readonly string[]
@@ -42,7 +43,8 @@ export class PluginAdaptationController {
         return !problems.length
       }).sort((a, b) => {
         const left = a.manifest.version.split('.').map(Number), right = b.manifest.version.split('.').map(Number)
-        return right[0] - left[0] || right[1] - left[1] || right[2] - left[2]
+        return right[0] - left[0] || right[1] - left[1] || right[2] - left[2] ||
+          Number(b.digest === policy.preferredDigest) - Number(a.digest === policy.preferredDigest)
       })
       for (const candidate of candidates) {
         let selected = captured

@@ -2,6 +2,7 @@ export * from './parameters.js'
 export * from './dynamic-scripts.js'
 export * from './plugins.js'
 export * from './model-preparation.js'
+export * from './cad-visual-state.js'
 import type { IcepakEditableParameter, IcepakParameterChange, IcepakActionResult } from './parameters.js'
 import type { PluginExecutionIdentity } from './plugins.js'
 export const EXECUTION_STATUSES = [
@@ -485,6 +486,7 @@ export interface IcepakProjectOperationResult {
   parameterCatalog?: IcepakParameterCatalog
   actionResults?: IcepakActionResult[]
   verifiedProjectPath?: string
+  fanDiagnostics?: Record<string, unknown>
   fanAction?: Record<string, unknown>
   solve?: Record<string, unknown>
   metrics?: Record<string, unknown>

@@ -42,6 +42,7 @@ import { assertAttemptTransition, assertTaskTransition } from '@thermal-agent/do
 import { parsePluginExecutionIdentity, type PluginExecutionIdentity } from '@thermal-agent/contracts'
 import { OPTIMIZATION_SKILL_SEEDS, optimizationDefinition } from './optimization-skills.js'
 export { ModelPreparationStore } from './model-preparations.js'
+export { CadVisualStateStore, CadVisualVersionConflict } from './cad-visual-state.js'
 
 type SqliteRow = Record<string, unknown>
 
@@ -1889,13 +1890,13 @@ export class LocalDatabase {
         steps: [
           { id: 'probe', title: '验证 Icepak 环境', description: '探测 AEDT、PyAEDT、许可证和插件能力。', verification: '能力证据明确；不可用时停止。' },
           { id: 'inspect', title: '隔离检查工程', description: '仅通过 Icepak 插件在工程副本中检查设计、边界、Monitor 与 Setup。', verification: '源工程未被修改且项目校验通过。' },
-          { id: 'confirm', title: '人工确认求解输入', description: '展示需求快照与检查结果，等待用户在 App 中确认。', verification: '任务进入 READY，审批记录可追溯。' },
+          { id: 'confirm', title: '核对求解输入与任务计划', description: '依据已有需求与真实工程检查结果，由 App 或内置 Agent 确认计划并继续执行。', verification: '任务进入 READY，确认依据与执行记录可追溯。' },
           { id: 'solve', title: '执行 Baseline', description: '由 App 启动一次受管 Icepak Baseline，并持续保存心跳。', verification: 'Attempt 成功且输入、求解工程和结果证据均已关联。' },
           { id: 'judge', title: '分别陈述证据', description: '分别报告温度、Monitor、残差、反向流与收敛性。', verification: '求解状态、热判定和审批状态未被混为一谈。' },
         ],
-        permissions: ['读取本地任务和证据', '通过 Icepak 插件检查隔离工程副本', '昂贵求解必须由用户在 App 中明确启动', '禁止直接修改源 .aedt'],
+        permissions: ['读取本地任务和证据', '通过 Icepak 插件检查隔离工程副本', '在用户目标与预算范围内，通过 App 统一操作接口启动求解', '禁止直接修改源 .aedt'],
         successCriteria: ['存在成功的受管 Attempt', '输入工程、求解工程与结构化结果均可追溯', '缺少的热判定证据被明确标记为未知'],
-        failureStrategy: '停止当前步骤，保留 Attempt、错误和已有 Artifact；不得绕过人工确认或在源工程上重试。',
+        failureStrategy: '停止当前步骤，保留 Attempt、错误和已有 Artifact；依据实际失败证据决定修复或重试，不在源工程上重试。',
       }
       const evidence = {
         attemptId: String(attempt.attempt_id),

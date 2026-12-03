@@ -1,6 +1,7 @@
 // Keep the selected interpreter's own site-packages, but never inherit the
 // user's PYTHONPATH or current working directory when loading a plugin.
-export const PYTHON_PLUGIN_BOOTSTRAP = 'import runpy,sys;sys.path.insert(0,sys.argv[1]);module=sys.argv[2];sys.argv=[module];runpy.run_module(module,run_name="__main__")'
+// -I ignores PYTHONIOENCODING, so configure the actual streams before importing any plugin.
+export const PYTHON_PLUGIN_BOOTSTRAP = 'import runpy,sys;[stream.reconfigure(encoding="utf-8") for stream in (sys.stdin,sys.stdout,sys.stderr) if hasattr(stream,"reconfigure")];sys.path.insert(0,sys.argv[1]);module=sys.argv[2];sys.argv=[module];runpy.run_module(module,run_name="__main__")'
 
 export function pythonPluginArgs(pluginRoot: string, module: string): string[] {
   // Managed package directories are content-addressed: imports must not write __pycache__ into them.
@@ -8,7 +9,7 @@ export function pythonPluginArgs(pluginRoot: string, module: string): string[] {
 }
 
 export function pythonPluginEnv(): NodeJS.ProcessEnv {
-  return { ...process.env, PYTHONPATH: '' }
+  return { ...process.env, PYTHONPATH: '', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' }
 }
 
 export interface PythonPluginLease {

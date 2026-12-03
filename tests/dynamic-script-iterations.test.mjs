@@ -21,7 +21,7 @@ async function fixture(t, options = {}) {
   let solverStarted; const solving = new Promise(resolve => { solverStarted = resolve })
   const calls = [], parameters = [], releases = []
   const port = {
-    async pinRuntime(expected) { if (expected) assert.deepEqual(expected, runtime); return { identity: runtime, port, release() { releases.push(true) } } },
+    async pinRuntime(expected) { if (options.pinWait) await options.pinWait(); if (expected) assert.deepEqual(expected, runtime); return { identity: runtime, port, release() { releases.push(true) } } },
     async inspectProject(input) { return { status: 'ok', inputSha256: hash(await readFile(input.projectPath)), project: { aedtVersion: '2024.2', objects: ['Chip'] } } },
     async executeScript(input) {
       parameters.push(input.parameters)
@@ -121,4 +121,21 @@ test('search explores another parameter after worse neighbors and stops when its
   assert.deepEqual(nextIterationParameters(config, rounds), { power: 20, width: 3 })
   const finite = parseIterationPlan({ ...plan('script'), adjustable: [{ name: 'power', minimum: 19, maximum: 21, step: 1, minimumStep: 1 }] }, { ...definition, id: 'script' })
   assert.equal(nextIterationParameters(finite, [20, 21, 19].map(power => ({ parameters: { power, width: 2 }, status: 'SUCCEEDED', tmaxC: power === 20 ? 60 : 70 }))), null)
+})
+
+
+test('task cancellation during runtime preparation cannot start a late iteration', async t => {
+  let resume, entered
+  const waiting = new Promise(resolve => { resume = resolve })
+  const pinning = new Promise(resolve => { entered = resolve })
+  const f = await fixture(t, { pinWait: () => { entered(); return waiting } })
+  const draft = f.draft()
+  const start = f.iterations.start(draft.id, 1)
+  await pinning
+  f.iterations.cancelTask(draft.taskId)
+  resume()
+  await assert.rejects(start, /cancelled during iteration startup/)
+  assert.equal(f.library.iteration(draft.id).status, 'DRAFT')
+  assert.deepEqual(f.calls, [])
+  assert.equal(f.releases.length, 1)
 })

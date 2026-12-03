@@ -21,15 +21,21 @@ export class DynamicScriptManager {
   private readonly workspace: TaskWorkspace
   private starting = false
   private closing = false
+  private readonly cancellations = new Map<string, number>()
   private readonly active = new Map<string, { controller: AbortController; promise: Promise<void> }>()
   constructor(home: string, private readonly library: DynamicScriptLibrary,
     private readonly artifacts: ArtifactStore, private readonly plugin: IcepakPluginPort, private readonly recordArtifact?: (artifact: ArtifactRecord) => void) {
     this.workspace = new TaskWorkspace(home)
   }
   get busy(): boolean { return this.starting || this.active.size > 0 }
+  cancelTask(taskId: string): void {
+    this.cancellations.set(taskId, (this.cancellations.get(taskId) ?? 0) + 1)
+    for (const [id, entry] of this.active) if (this.library.getRun(id).taskId === taskId) entry.controller.abort()
+  }
   async start(input: DynamicScriptTaskInput, options: { expectedRuntime?: PluginExecutionIdentity; signal?: AbortSignal } = {}): Promise<ScriptRun> {
     if (this.closing || this.busy) throw new Error('Dynamic script execution is busy or closing')
     this.starting = true
+    const cancellation = this.cancellations.get(input.taskId) ?? 0
     let pinned: PinnedIcepakPlugin | undefined
     try {
       const request = structuredClone(input)
@@ -39,6 +45,7 @@ export class DynamicScriptManager {
       // Pin before recording, so receipts and all calls refer to the same runtime revision.
       if (options.signal?.aborted) throw new Error('Dynamic script was cancelled before launch')
       pinned = await pinIcepakPlugin(this.plugin, options.expectedRuntime)
+      if (cancellation !== (this.cancellations.get(input.taskId) ?? 0)) throw new Error('Task cancelled during script startup')
       if (this.closing) throw new Error('Dynamic script manager is closing')
       if (!pinned.port.executeScript) throw new Error('Icepak plugin does not support dynamic scripts')
       const run = this.library.beginRun({ ...request, coreInstanceId: this.coreInstanceId, runtime: pinned.identity })

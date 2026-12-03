@@ -161,11 +161,11 @@ export class PluginHost {
     // Without a complete reference scan, embedded hosts keep the previous conservative behavior.
     if (!this.assetRetention) return true
     const registry = this.store.list()
-    const revision = registry.revisions.find(item => item.manifest.id === manifest.id && item.manifest.version === manifest.version)
-    if (!revision) return true
+    const revisions = registry.revisions.filter(item => item.manifest.id === manifest.id && item.manifest.version === manifest.version)
+    if (!revisions.length) return true
     const active = registry.active[manifest.id]
-    return this.assetRetention.has(revision.digest) || active?.current === revision.digest || active?.previous === revision.digest ||
-      this.policy.held[manifest.id] === revision.digest || (this.assetRequests.get(revision.digest) ?? 0) > Date.now() - 24 * 60 * 60_000
+    return revisions.some(revision => this.assetRetention!.has(revision.digest) || active?.current === revision.digest || active?.previous === revision.digest ||
+      this.policy.held[manifest.id] === revision.digest || (this.assetRequests.get(revision.digest) ?? 0) > Date.now() - 24 * 60 * 60_000)
   }
 
   private async collectRuntimes(): Promise<void> {
@@ -276,13 +276,24 @@ export class PluginHost {
 
   setAutomaticRepairApply(enabled: boolean): void { this.savePolicy({ ...this.policy, automaticRepairApply: enabled }) }
 
+  private repairBaseIsStale(pluginId: string, basePackageDigest: string, packageDigest?: string): boolean {
+    const current = this.store.list().active[pluginId]?.current
+    // A first-start validation failure can legitimately have no active revision.
+    return !!current && current !== basePackageDigest && current !== packageDigest
+  }
+
   private repairApplications() {
     return this.repairCandidates.list().candidates.map(candidate => {
       const admitted = this.policy.admittedRepairs?.includes(candidate.id) === true
       const registry = this.store.list()
       const current = registry.active[candidate.pluginId]?.current === candidate.packageDigest
       const receipts = registry.validations.filter(v => v.packageDigest === candidate.packageDigest)
-      return { candidateId: candidate.id, admitted, state: current ? 'active' : !admitted ? 'pending' : receipts.some(v => !v.passed) ? 'failed' : 'awaiting-validation', receipts }
+      const stale = this.repairBaseIsStale(candidate.pluginId, candidate.basePackageDigest, candidate.packageDigest)
+      const blockedReason = current ? undefined : stale ? '当前插件版本已变化，请基于新版本生成修复'
+        : candidate.pluginId === 'icepak-pyaedt' && (!this.runtimes.icepak.engineeringPolicy || !this.engineeringStore)
+          ? '尚未配置 Windows 工程验证样例与求解预算，请先在高级维护中导入工程验证配置'
+          : undefined
+      return { candidateId: candidate.id, admitted, state: current ? 'active' : stale ? 'stale' : !admitted ? 'pending' : receipts.some(v => !v.passed) ? 'failed' : 'awaiting-validation', blockedReason, receipts }
     })
   }
 
@@ -298,8 +309,7 @@ export class PluginHost {
       if (runtime.pending) await runtime.pending.catch(() => {})
       if (this.store.isBusy(runtime.id) || this.engineeringStore?.reconcileRecoveredOperation()) throw new Error('请等待当前工程操作结束后应用修复')
       if (!this.trustedDigests().includes(candidate.basePackageDigest)) throw new Error('修复基础版本已不受信任')
-      const current = this.store.list().active[runtime.id]?.current
-      if (current && current !== candidate.basePackageDigest && current !== candidate.packageDigest) throw new Error('当前插件版本已变化，请基于新版本生成修复')
+      if (this.repairBaseIsStale(runtime.id, candidate.basePackageDigest, candidate.packageDigest)) throw new Error('当前插件版本已变化，请基于新版本生成修复')
       const snapshot = runtime.snapshots.get(candidate.basePackageDigest) ?? runtime.snapshot
       if (!snapshot || pluginEnvironmentDigest(snapshot.environment) !== candidate.environmentDigest) throw new Error('修复环境已变化，请重新检查并生成候选')
       if (kind === 'icepak' && (!runtime.engineeringPolicy || !this.engineeringStore)) throw new Error('尚未配置 Windows 工程验证样例与求解预算，不能将候选标为可用；请先配置 engineering-validation.json')
@@ -427,13 +437,14 @@ export class PluginHost {
       proposalFormat: { schemaVersion: 1, basePackageDigest: digest, environmentDigest: 'Use an existing host validation environmentDigest',
         version: 'A distinct candidate version', reason: 'Describe the observed fault and proposed change', files: [{ path: `${base.manifest.entry.root}/module.py`, content: 'Replacement UTF-8 source; null removes an existing file' }] },
       selfImprovement: { scope: ['plugin Python compatibility and behavior', 'reusable parameterized task scripts'], evidenceRequired: ['observed issue or explicit optimization target', 'current package and environment', 'host validation results'], note: 'Optimization may use a previously passing base. Do not claim performance improvement without comparable measurements; desktop host and installer changes require a build.' },
-      application: { endpoint: '/api/plugin-runtime/apply-repair', requires: 'Local App approval or explicit automaticRepairApply policy; current base/environment; configured engineering validation for Icepak', automaticEnabled: this.policy.automaticRepairApply === true, engineeringConfigured: !!this.runtimes.icepak.engineeringPolicy },
+      application: { endpoint: '/api/plugin-runtime/apply-repair', operation: 'plugin.apply-repair', requires: 'App or Agent operation, or automaticRepairApply policy; current base/environment; configured engineering validation for Icepak', automaticEnabled: this.policy.automaticRepairApply === true, engineeringConfigured: !!this.runtimes.icepak.engineeringPolicy },
       execution: 'disabled-until-isolated-validation', constraints: 'Source-only candidate; existing permissions, capabilities, entry point and dependency lock remain fixed. Staging does not validate, trust or activate code.' }
   }
 
   stageRepairCandidate(value: unknown) {
     const proposal = parseRepairProposal(value)
     const context = this.repairContext(proposal.basePackageDigest)
+    if (this.repairBaseIsStale(context.base.manifest.id, proposal.basePackageDigest)) throw new Error('当前插件版本已变化，请基于新版本生成修复')
     const evidence = context.validations.find(item => item.environmentDigest === proposal.environmentDigest)
     if (!evidence) throw new Error('Repair requires existing host validation evidence for the base environment')
     return this.repairCandidates.stage(proposal, context.base, join(this.home, 'registry', 'packages', context.base.digest), evidence,
@@ -614,7 +625,7 @@ export class PluginHost {
       writeFileSync(join(staging, 'plugin.json'), JSON.stringify(manifest))
       cpSync(runtime.source, join(staging, manifest.entry.root), { recursive: true, dereference: false,
         filter: source => source === runtime.source || !['__pycache__', 'plugin.json', '.DS_Store'].includes(basename(source)) && !/\.py[co]$/u.test(source) })
-      const revision = this.store.install(staging)
+      const revision = this.store.install(staging, { bundledRevision: true })
       runtime.builtinDigest = revision.digest
       if (!this.policy.builtinDigests.includes(revision.digest)) this.savePolicy({ ...this.policy, builtinDigests: [...this.policy.builtinDigests, revision.digest] })
       runtime.imported = true
@@ -705,7 +716,7 @@ export class PluginHost {
       const trusted = this.trustedDigests().filter(digest => !held || digest === held)
       const selected = !this.policy.automaticUpdates && active ? trusted.filter(digest => digest === active) : trusted
       runtime.result = await this.controllers[kind].reconcile(runtime.id, snapshot.environment,
-        { enabled: true, trustedDigests: selected, permissions: runtime.permissions },
+        { enabled: true, trustedDigests: selected, permissions: runtime.permissions, preferredDigest: runtime.builtinDigest },
         lease => this.validateRelease(kind, lease, runtime.snapshots.get(lease.revision.digest)!),
         async revision => (await this.prepareSnapshot(kind, revision.digest)).environment)
       repairTargets = runtime.result.failedCandidates ?? []

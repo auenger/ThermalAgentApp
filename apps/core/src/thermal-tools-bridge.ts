@@ -1,5 +1,6 @@
 import type { ModelJobRepairs } from './model-job-repairs.js'
 import type { ModelPreparationManager } from './model-preparations.js'
+import type { AgentAppOperations, AppCommandInput, AppResource } from './agent-app-operations.js'
 import { appHarnessGuide } from './app-harness.js'
 import type { DynamicScriptService } from './dynamic-script-service.js'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -21,6 +22,7 @@ import { MAX_PLUGIN_RELEASE_BYTES } from './plugin-release.js'
 import { MAX_REPAIR_PROPOSAL_BYTES } from './plugin-repair-candidates.js'
 
 export class ThermalToolsBridge {
+  appOperations?: AgentAppOperations
   private server?: Server
   private readonly token = randomBytes(32).toString('hex')
   private dshControlPort?: number
@@ -29,7 +31,7 @@ export class ThermalToolsBridge {
 
   clearDshControl(): void { this.dshControlPort = undefined }
 
-  async dshSessionRequest<T>(path: 'list' | 'create' | 'create-repair' | 'run-repair' | 'stop-repair' | 'archive', value: Record<string, unknown> = {}): Promise<T> {
+  async dshSessionRequest<T>(path: 'list' | 'create' | 'create-repair' | 'run-repair' | 'repair-status' | 'stop-repair' | 'archive' | 'continue-operation' | 'models' | 'get-model' | 'select-model', value: Record<string, unknown> = {}): Promise<T> {
     const deadline = Date.now() + 5_000
     while (!this.dshControlPort && Date.now() < deadline) await new Promise(resolveWait => setTimeout(resolveWait, 100))
     if (!this.dshControlPort) throw new Error('DSH session control is not ready')
@@ -94,6 +96,35 @@ export class ThermalToolsBridge {
 
   private async route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+    if (url.pathname === '/v1/app/operations' && request.method === 'GET') {
+      if (!this.appOperations) throw new Error('App operation service unavailable')
+      writeJson(response, 200, this.appOperations.catalog(url.searchParams.get('query') ?? '')); return
+    }
+    if (url.pathname === '/v1/app/state' && request.method === 'GET') {
+      if (!this.appOperations) throw new Error('App operation service unavailable')
+      const sessionId = url.searchParams.get('sessionId') ?? ''
+      if (!/^session-[a-f0-9-]{36}$/iu.test(sessionId)) throw new Error('Invalid App session')
+      const commandId = url.searchParams.get('commandId')
+      writeJson(response, 200, commandId ? { command: this.appOperations.getCommand(commandId, sessionId) } : this.appOperations.list(sessionId)); return
+    }
+    if (request.method === 'POST' && ['/v1/app/execute', '/v1/app/watch', '/v1/app/cancel-watch'].includes(url.pathname)) {
+      if (!this.appOperations) throw new Error('App operation service unavailable')
+      const value = await readJson(request, 32 * 1024 * 1024)
+      if (!isObject(value) || typeof value.sessionId !== 'string') throw new Error('App session is required')
+      if (url.pathname === '/v1/app/execute') {
+        if (!isObject(value.command) || typeof value.command.operation !== 'string' || typeof value.command.requestId !== 'string') throw new Error('Invalid App command')
+        if (['agent.model', 'agent.select-model'].includes(value.command.operation)) value.command.params = {
+          sessionId: value.sessionId, ...(isObject(value.command.params) ? value.command.params : {}),
+        }
+        writeJson(response, 200, await this.appOperations.execute(value.command as unknown as AppCommandInput, value.sessionId)); return
+      }
+      if (url.pathname === '/v1/app/cancel-watch') {
+        if (typeof value.watchId !== 'string') throw new Error('watchId is required')
+        writeJson(response, 200, { watch: this.appOperations.cancelWatch(value.watchId, value.sessionId) }); return
+      }
+      if (!isObject(value.resource) || typeof value.objective !== 'string') throw new Error('Watch resource and objective required')
+      writeJson(response, 200, { watch: this.appOperations.watch(value.resource as unknown as AppResource, value.sessionId, value.objective, value.timeoutMs as number | undefined) }); return
+    }
     const repair = url.pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})\/model-job-repairs(?:\/([0-9a-f-]{36})\/(diagnosis|start))?$/iu)
     if (repair) {
       const [, taskId, jobId, action] = repair
@@ -110,7 +141,7 @@ export class ThermalToolsBridge {
       if (taskId && !this.dynamicScripts) throw new Error('Dynamic script service is unavailable')
       const status = this.plugins?.status()
       writeJson(response, 200, { guide: appHarnessGuide(),
-        availability: { dynamicScripts: !!this.dynamicScripts, managedPlugins: !!this.plugins },
+        availability: { dynamicScripts: !!this.dynamicScripts, managedPlugins: !!this.plugins, appOperations: !!this.appOperations, autonomy: 'agent-driven' },
         runtime: status ? { automaticUpdates: status.automaticUpdates, automaticRepairApply: status.automaticRepairApply,
           active: status.active, runtimes: status.runtimes, repairApplications: status.repairApplications } : null,
         task: taskId ? await this.dynamicScripts!.context(taskId) : null })

@@ -1,5 +1,5 @@
 import { basename, join } from 'node:path'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir, lstat } from 'node:fs/promises'
 import type { ArtifactStore } from '@thermal-agent/artifact-store'
 import type { IcepakCandidateInput, IcepakProjectOperationInput, IcepakProjectOperationResult, AttemptRecord, RunRecord, ThermalVerdict, PluginExecutionIdentity } from '@thermal-agent/contracts'
 import type { LocalDatabase, ModelPreparationStore } from '@thermal-agent/sqlite-store'
@@ -245,11 +245,44 @@ export class IcepakExecutionManager {
     if (!execution) throw new Error(`attempt ${attemptId} is not active in this process`)
     execution.controller.abort()
   }
+  cancelTask(taskId: string): void {
+    for (const [id, execution] of this.active) {
+      const attempt = this.database.getAttempt(id)
+      if (attempt && this.database.getRun(attempt.runId)?.taskId === taskId) execution.controller.abort()
+    }
+  }
 
   async close(): Promise<void> {
     const executions = [...this.active.values()]
     for (const execution of executions) execution.controller.abort()
     await Promise.allSettled(executions.map(execution => execution.promise))
+  }
+
+  private async collectFailureEvidence(attemptId: string, outputDir: string, message: string): Promise<void> {
+    const save = async (bytes: Buffer, name: string) => {
+      const artifact = await this.artifacts.putBytes(bytes, name, 'application/octet-stream')
+      this.database.upsertArtifact(artifact)
+      this.database.linkAttemptArtifact({ attemptId, sha256: artifact.sha256, role: 'LOG', createdAt: new Date().toISOString() })
+    }
+    try {
+      await save(Buffer.from(JSON.stringify({ attemptId, message, capturedAt: new Date().toISOString() }, null, 2)), 'execution-failure.json')
+      let budget = 32 * 1024 * 1024
+      let count = 0
+      const walk = async (dir: string, depth: number): Promise<void> => {
+        if (depth > 5 || count >= 100) return
+        for (const entry of await readdir(dir, { withFileTypes: true })) {
+          if (count >= 100) break
+          const path = join(dir, entry.name)
+          const info = await lstat(path)
+          if (info.isSymbolicLink()) continue
+          if (info.isDirectory()) { await walk(path, depth + 1); continue }
+          if (!info.isFile() || !/\.(json|log|out|err|txt|acf)$/i.test(entry.name) || info.size > budget) continue
+          try { await save(await readFile(path), entry.name); budget -= info.size; count++ }
+          catch (error) { console.error('Could not archive solver diagnostic', error) }
+        }
+      }
+      await walk(outputDir, 0)
+    } catch (error) { console.error('Could not collect failure evidence', error) }
   }
 
   private async executeBaseline(
@@ -325,6 +358,7 @@ export class IcepakExecutionManager {
     } catch (error) {
       const cancelled = controller.signal.aborted
       const message = error instanceof Error ? error.message : 'unknown Icepak execution error'
+      await this.collectFailureEvidence(attemptId, input.outputDir, message)
       const attempt = this.database.getAttempt(attemptId)
       if (attempt && ['STARTING', 'RUNNING'].includes(attempt.status)) {
         this.database.transitionAttempt(attemptId, cancelled ? 'CANCELLED' : 'FAILED', {
@@ -396,6 +430,7 @@ export class IcepakExecutionManager {
     } catch (error) {
       const cancelled = controller.signal.aborted
       const message = error instanceof Error ? error.message : 'unknown Icepak candidate execution error'
+      await this.collectFailureEvidence(attemptId, input.outputDir, message)
       const attempt = this.database.getAttempt(attemptId)
       if (attempt && ['STARTING', 'RUNNING'].includes(attempt.status)) {
         this.database.transitionAttempt(attemptId, cancelled ? 'CANCELLED' : 'FAILED', {

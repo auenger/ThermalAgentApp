@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { boot, createRuntimeResolution, PluginPackages, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { provideCmdline } from '@deepseek-ai/dsh-cmdline'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { prepareDshProfile } from '../apps/core/dist/dsh-profile.js'
+import { ThermalToolsBridge } from '../apps/core/dist/thermal-tools-bridge.js'
+import { modelApp, waitModel, confirmSpec } from '../tests/fixtures/model-preparation-app.mjs'
+import { parameterApp, waitFor } from '../tests/fixtures/parameter-app.mjs'
 
 const home = mkdtempSync(join(tmpdir(), 'thermal-agent-tools-'))
 const previousHome = process.env.DSH_HOME
@@ -14,6 +18,9 @@ let ctx
 let handle
 let repairHandle
 let resolution
+let appFixture
+let operationBridge
+const previousBridgeEnvironment = Object.fromEntries(['THERMAL_AGENT_BRIDGE_URL', 'THERMAL_AGENT_BRIDGE_TOKEN', 'THERMAL_AGENT_WORKSPACE_DIR'].map(key => [key, process.env[key]]))
 
 try {
   const profileDir = join(home, 'profiles', 'spec')
@@ -63,6 +70,7 @@ try {
   })
   const names = ctx.tools.schemas(handle.agent).map(tool => tool.name).sort()
   for (const expected of [
+    'thermal_app_operations', 'thermal_app_execute', 'thermal_app_state', 'thermal_app_watch', 'thermal_app_cancel_watch',
     'thermal_list_tasks',
     'thermal_list_skills',
     'thermal_recommend_optimizations',
@@ -85,7 +93,106 @@ try {
     'read',
     'write',
   ]) assert.ok(names.includes(expected), `missing DSH tool: ${expected}`)
-  assert.ok(!names.includes('thermal_start_baseline'), 'DSH must not bypass the human confirmation gate')
+  assert.ok(names.includes('thermal_app_execute'), 'DSH must have the shared App operation entry')
+  // Exercise the real DSH tool pipeline against the same Core handlers as the App.
+  // Engineering is a deterministic test double; no model-provider request is made.
+  let runtimeGeneration = 0
+  appFixture = await modelApp(join(home, 'operation-app'), { runtimeIdentity: () => ({ pluginId: 'icepak-pyaedt', pluginVersion: runtimeGeneration ? '0.3.9' : '0.3.8', packageDigest: (runtimeGeneration ? 'c' : 'a').repeat(64), environmentDigest: (runtimeGeneration ? 'd' : 'b').repeat(64) }) })
+  operationBridge = new ThermalToolsBridge(appFixture.home, appFixture.app.database, {}, appFixture.app.nodeIdentity.nodeId)
+  operationBridge.appOperations = appFixture.app.appOperations
+  const operationAddress = await operationBridge.start()
+  const workspaceDir = realpathSync(join(appFixture.home, 'workspace'))
+  process.env.THERMAL_AGENT_BRIDGE_URL = operationAddress.url
+  process.env.THERMAL_AGENT_BRIDGE_TOKEN = operationAddress.token
+  process.env.THERMAL_AGENT_WORKSPACE_DIR = workspaceDir
+  const operationWorkspace = await ctx.workspaceRegistry.create(workspaceDir)
+  const operationSession = await ctx.sessionController.create({ workspaceId: operationWorkspace.id })
+  let resolvedAgent = await ctx.sessionController.resolveAgent(operationSession.sessionId)
+  let drivenSessionId = operationSession.sessionId
+  assert.ok(resolvedAgent.agent, 'ordinary App Agent must be resolvable')
+  let appCall = 0
+  const appTool = async (name, args = {}) => {
+    const result = await ctx.tools.execute({ name, arguments: args, agent: resolvedAgent.agent,
+      callId: `app-operation-${appCall++}`, signal: new AbortController().signal })
+    assert.equal(result.isError, false, JSON.stringify(result.error))
+    return JSON.parse(result.value)
+  }
+  const discovery = await appTool('thermal_app_operations')
+  for (const id of ['task.create', 'task.update', 'task.replace-model', 'model.save-spec', 'model.rebase-spec', 'parameters.execute', 'agent.select-model']) assert.ok(discovery.operations.some(op => op.id === id))
+  const appCommand = async (operation, body, params = {}) => {
+    let value = await appTool('thermal_app_execute', { command: JSON.stringify({ operation, requestId: randomUUID(), params: { taskId: appFixture.task.id, ...params }, ...(body === undefined ? {} : { body }) }) })
+    const deadline = Date.now() + 5000
+    while (value.command.state === 'running' && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 15))
+      value = await appTool('thermal_app_state', { commandId: value.command.id })
+    }
+    assert.equal(value.command.state, 'succeeded', JSON.stringify(value.command))
+    assert.equal(value.command.sessionId, drivenSessionId)
+    return value.command.result
+  }
+  const added = await appCommand('task.create', { title: 'DSH drive audit', description: 'Test task creation', requirementSnapshot: {} })
+  const edited = await appCommand('task.update', { title: 'DSH edited audit', description: added.task.description, requirementSnapshot: {}, expectedVersion: added.task.version }, { taskId: added.task.id })
+  assert.equal(edited.task.title, 'DSH edited audit')
+  const replacement = await appFixture.app.artifacts.putBytes(Buffer.from('DSH tool pipeline CAD fixture'), 'replacement.step')
+  appFixture.app.database.upsertArtifact(replacement)
+  await appCommand('task.replace-model', { sha256: replacement.sha256, expectedVersion: appFixture.task.version })
+  const imported = await appCommand('model.inspect', { version: '2024.2', healing: false })
+  const importedJob = await waitModel(appFixture, imported.job.id)
+  const initial = await appCommand('model.initial-spec', undefined, { inspectionId: importedJob.job.inspectionId })
+  const saved = await appCommand('model.save-spec', { spec: confirmSpec(initial.spec), expectedVersion: 0 })
+  const prepared = await appCommand('model.prepare', { draftVersion: saved.draft.version })
+  const generated = await waitModel(appFixture, prepared.job.id)
+  let preparationId = generated.job.preparationId
+  appFixture.controls.failedValidation = true
+  const originalFailure = await appCommand('model.validate', {}, { preparationId })
+  const originalFailedJob = (await waitModel(appFixture, originalFailure.job.id)).job
+  assert.equal(originalFailedJob.status, 'FAILED')
+  appFixture.controls.failedValidation = false; runtimeGeneration = 1
+  const newImport = await appCommand('model.inspect', { version: '2024.2', healing: false })
+  const reimported = await waitModel(appFixture, newImport.job.id)
+  const restored = await appCommand('model.rebase-spec', { sourceJobId: originalFailedJob.id }, { inspectionId: reimported.job.inspectionId })
+  assert.equal(restored.canGenerate, true)
+  assert.equal(restored.spec.objects[0].powerW.value, 10)
+  const resaved = await appCommand('model.save-spec', { spec: restored.spec, expectedVersion: restored.target.draftVersion })
+  const regenerated = await appCommand('model.prepare', { draftVersion: resaved.draft.version })
+  preparationId = (await waitModel(appFixture, regenerated.job.id)).job.preparationId
+  const validation = await appCommand('model.validate', {}, { preparationId })
+  await waitModel(appFixture, validation.job.id)
+  const active = await appCommand('model.activate', { expectedVersion: appFixture.app.database.getTask(appFixture.task.id).version }, { preparationId })
+  const ready = await appCommand('task.transition', { expectedVersion: active.task.version, status: 'READY' })
+  const solve = await appCommand('solve.baseline', { projectPath: ready.task.requirementSnapshot.projectPath })
+  const solveDeadline = Date.now() + 5000
+  while (['STARTING', 'RUNNING'].includes(appFixture.app.database.getAttempt(solve.attempt.id).status) && Date.now() < solveDeadline) await new Promise(resolve => setTimeout(resolve, 15))
+  assert.equal(appFixture.app.database.getAttempt(solve.attempt.id).status, 'SUCCEEDED')
+  process.stdout.write('Real DSH tool pipeline: task create/edit, model replacement, CAD import, generation, failed-validation recovery across changed runtime, configuration migration and Baseline passed (engineering test double).\n')
+  await operationBridge.stop(); await appFixture.close()
+  appFixture = await parameterApp()
+  operationBridge = new ThermalToolsBridge(appFixture.home, appFixture.app.database, {}, appFixture.app.nodeIdentity.nodeId)
+  operationBridge.appOperations = appFixture.app.appOperations
+  const parameterAddress = await operationBridge.start()
+  const parameterWorkspaceDir = realpathSync(join(appFixture.home, 'workspace'))
+  process.env.THERMAL_AGENT_BRIDGE_URL = parameterAddress.url
+  process.env.THERMAL_AGENT_BRIDGE_TOKEN = parameterAddress.token
+  process.env.THERMAL_AGENT_WORKSPACE_DIR = parameterWorkspaceDir
+  const parameterWorkspace = await ctx.workspaceRegistry.create(parameterWorkspaceDir)
+  const parameterSession = await ctx.sessionController.create({ workspaceId: parameterWorkspace.id })
+  resolvedAgent = await ctx.sessionController.resolveAgent(parameterSession.sessionId)
+  drivenSessionId = parameterSession.sessionId
+  assert.ok(resolvedAgent.agent)
+  const parameterContext = await appCommand('parameters.context')
+  const changes = (context, parameterId, value) => ({ sourceAttemptId: context.sourceAttemptId, author: 'DSH audit', reason: 'User authorized test parameter edit', changes: [{ parameterId, value, role: 'design' }] })
+  const firstPlan = await appCommand('parameters.plan', changes(parameterContext, 'variable:FinGap', '1.5mm'))
+  await waitFor(() => appFixture.app.database.getParameterPlan(firstPlan.plan.id).status === 'VERIFIED')
+  await appCommand('parameters.execute', { expectedVersion: appFixture.app.database.getTask(appFixture.task.id).version }, { planId: firstPlan.plan.id })
+  await waitFor(() => appFixture.app.database.getTask(appFixture.task.id).executionStatus === 'WAITING_FOR_APPROVAL')
+  const nextContext = await appCommand('parameters.context')
+  assert.notEqual(nextContext.sourceAttemptId, parameterContext.sourceAttemptId)
+  const secondPlan = await appCommand('parameters.plan', changes(nextContext, 'material:HeatSink', 'copper'))
+  await waitFor(() => appFixture.app.database.getParameterPlan(secondPlan.plan.id).status === 'VERIFIED')
+  const secondExecution = await appCommand('parameters.execute', { expectedVersion: appFixture.app.database.getTask(appFixture.task.id).version }, { planId: secondPlan.plan.id })
+  assert.notEqual(secondExecution.plan.executionTaskId, appFixture.task.id)
+  await waitFor(() => appFixture.app.database.getTask(secondExecution.plan.executionTaskId).executionStatus === 'WAITING_FOR_APPROVAL')
+  process.stdout.write('Real DSH tool pipeline: parameter discovery, persisted verification, candidate solve and further design branch passed (engineering test double).\n')
   assert.ok(presets.some(preset => preset.id === 'thermal-plugin-repair'))
   repairHandle = await ctx.agents.create({ sessionId: SessionId('thermal-repair-smoke'),
     setup: agentContext => ctx.agentPresets.mount(agentContext, 'thermal-plugin-repair').then(() => undefined) })
@@ -123,6 +230,9 @@ try {
   await repairHandle?.dispose()
   await handle?.dispose()
   await ctx?.fiber.dispose()
+  await operationBridge?.stop()
+  await appFixture?.close()
+  for (const [key, value] of Object.entries(previousBridgeEnvironment)) { if (value === undefined) delete process.env[key]; else process.env[key] = value }
   if (previousHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = previousHome
   rmSync(home, { recursive: true, force: true })

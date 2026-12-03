@@ -4,9 +4,40 @@ import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { createTask } from '@thermal-agent/domain'
-import { createThermalModelSpec, parseThermalModelSpec, validateThermalModelSpec } from '../packages/contracts/dist/index.js'
+import { createThermalModelSpec, parseThermalModelSpec, validateThermalModelSpec, validateThermalModelSpecIssues } from '../packages/contracts/dist/index.js'
 import { ModelPreparationStore } from '@thermal-agent/sqlite-store'
 import { modelApp, waitModel, confirmSpec } from './fixtures/model-preparation-app.mjs'
+
+test('CAD catalog comparison ignores JSON key order but rejects changed content and array order', async t => {
+  const reorderKeys = value => Array.isArray(value) ? value.map(reorderKeys)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).reverse().map(([key, entry]) => [key, reorderKeys(entry)])) : value
+  for (const [name, mutate, differencePath] of [
+    ['reordered keys', catalog => reorderKeys(catalog), null],
+    ['changed diagnostic', catalog => { catalog.diagnostics[0].message = '损坏的诊断'; return catalog }, '$["diagnostics"][0]["message"]'],
+    ['reordered objects', catalog => { catalog.objects.reverse(); return catalog }, '$["objects"][0]["key"]'],
+    ['missing field', catalog => { delete catalog.objects[0].volume; return catalog }, '$["objects"][0]["volume"]'],
+  ]) await t.test(name, async t => {
+    const f = await modelApp(undefined, { transformInspectionResult: async result => {
+      result.catalog.diagnostics = [{ code: 'PREVIEW_UNAVAILABLE', severity: 'INFO', message: '当前环境无法导出预览，可下载工程查看。' }]
+      const path = result.artifacts.find(artifact => artifact.role === 'OBJECT_CATALOG').path
+      await writeFile(path, JSON.stringify(mutate(structuredClone(result.catalog))))
+      return result
+    } })
+    t.after(() => f.close())
+    const operation = await f.request('/cad-inspections', { requestId: randomUUID(), version: '2024.2', healing: false })
+    const completed = await waitModel(f, operation.body.job.id)
+    if (differencePath === null) {
+      assert.equal(completed.job.status, 'SUCCEEDED', JSON.stringify(completed.job))
+      assert.equal(completed.context.inspections.at(-1).catalog.diagnostics[0].message, '当前环境无法导出预览，可下载工程查看。')
+    } else {
+      assert.equal(completed.job.status, 'FAILED')
+      assert.equal(completed.job.error.code, 'CATALOG_MISMATCH')
+      assert.ok(completed.job.error.message.includes(differencePath))
+      const diagnosis = await f.request(`/model-job-repairs/${completed.job.id}/diagnosis`)
+      assert.equal(diagnosis.body.evidence.FAILURE_EVIDENCE.details.differencePath, differencePath)
+    }
+  })
+})
 
 async function imported(f) {
   const result = await f.request('/cad-inspections', { requestId: randomUUID(), version: '2024.2', healing: false })
@@ -104,6 +135,14 @@ test('missing confirmations, stale objects, duplicate fields and unsupported inp
   assert.equal(validateThermalModelSpec(parseThermalModelSpec(spec), inspection).length, 0)
   assert.throws(() => parseThermalModelSpec({ ...spec, objects: [...spec.objects, spec.objects[0]] }), /重复/)
   assert.throws(() => parseThermalModelSpec({ ...spec, meshLevel: { ...spec.meshLevel, value: Infinity } }))
+  const sameNames = structuredClone(inspection)
+  sameNames.catalog.objects.forEach(object => { object.name = '重复部件' })
+  const editing = structuredClone(spec)
+  editing.objects.forEach(object => { object.material.confirmed = false })
+  editing.ambientTemperatureC.value = NaN // A cleared field must remain actionable before submit.
+  const issues = validateThermalModelSpecIssues(editing, sameNames)
+  assert.deepEqual(issues.filter(issue => issue.code === 'MATERIAL_REQUIRED').map(issue => issue.objectKey), spec.objects.map(object => object.objectKey))
+  assert.ok(issues.some(issue => issue.code === 'VALUE_RANGE' && issue.fieldPath === 'ambientTemperatureC'))
   const stale = structuredClone(spec); stale.objects[0].objectKey = 'stale'
   assert.ok(validateThermalModelSpec(stale, inspection).some(i => i.includes('实体映射')))
   assert.equal((await f.request('/cad-inspections', { requestId: randomUUID(), version: '2024.2', healing: 'yes' })).response.status, 400)
@@ -235,4 +274,21 @@ test('host version mismatch retains actual plugin result and exposes task-scoped
   assert.equal(untrusted.status, 403)
   const repair = await f.request(`/model-job-repairs/${completed.job.id}/start`, {})
   assert.equal(repair.response.status, 409, 'unavailable DSH must not admit a repair')
+})
+
+test('historical catalog drafts remain editable but cannot launch model generation', async t => {
+  const f = await modelApp(); t.after(() => f.close())
+  const inspection = await imported(f)
+  const store = new ModelPreparationStore(f.app.database.path)
+  t.after(() => store.close())
+  store.finishInspection(inspection.id, { environment: { evidenceKind: 'HISTORICAL_IMPORT', localValidation: false } })
+  const initial = await f.request(`/cad-inspections/${inspection.id}/initial-spec`)
+  const spec = confirmSpec(initial.body.spec)
+  const saved = await f.request('/model-spec', { spec, expectedVersion: 0 }, 'PUT')
+  assert.equal(saved.response.status, 200, JSON.stringify(saved.body))
+  const result = await f.request('/model-preparations', { requestId: randomUUID(), draftVersion: 1 })
+  assert.equal(result.response.status, 409)
+  assert.equal(result.body.error.code, 'HISTORICAL_IMPORT_REQUIRES_INSPECTION')
+  assert.equal(store.preparations(f.task.id).length, 0)
+  assert.equal(store.jobs(f.task.id).filter(j => j.kind === 'PREPARE').length, 0)
 })

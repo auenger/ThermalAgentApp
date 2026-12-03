@@ -46,6 +46,29 @@ export function createRepairControl(ctx: Context, workspaceId: string, workspace
     }
     return { stopped: true }
   }
+  async function status(value: unknown): Promise<{ state: 'running' | 'idle' | 'failed'; error?: string }> {
+    const id = session(value)
+    if (!submitted.has(id)) throw new Error('Repair session was not admitted by this host')
+    const agent = ownedAgent(id)
+    if (inflight.has(id)) return { state: 'running' }
+    // inspect is read-only and also works after an Agent unload; never resume a
+    // session merely to discover whether its provider request failed.
+    const { meta, events } = await ctx.sessionController.inspect(id, AbortSignal.timeout(5_000))
+    if (meta.cwd !== workspaceDir || meta.agentPreset !== 'thermal-plugin-repair' || meta.origin === 'subagent') throw new Error('Not an owned repair session')
+    if (agent?.status === 'running') return { state: 'running' }
+    const boundary = [...events].reverse().find(event => event.type === 'turn/start' || event.type === 'turn/end')
+    // A queued prompt has not necessarily started a turn when accepted.
+    if (!boundary || boundary.type !== 'turn/end') return { state: 'running' }
+    const reason = boundary.data.reason
+    if (reason.kind === 'error') {
+      // Provider messages may echo request headers/body. Export only normalized
+      // failure category and HTTP status, never raw text, credentials or prompts.
+      const code = /^[A-Z0-9_.-]{1,64}$/iu.test(reason.error.code) ? reason.error.code : 'UNKNOWN'
+      const status = Number.isInteger(reason.error.status) && reason.error.status! >= 100 && reason.error.status! <= 599 ? `; HTTP ${reason.error.status}` : ''
+      return { state: 'failed', error: `DSH model turn failed: ${code}${status}` }
+    }
+    return { state: 'idle', error: `DSH repair session ended without a candidate (${reason.kind})` }
+  }
   async function run(input: Record<string, unknown>) {
     const id = session(input.sessionId)
     if (typeof input.requestId !== 'string' || !/^repair-[0-9a-f-]{36}$/u.test(input.requestId) ||
@@ -75,7 +98,7 @@ export function createRepairControl(ctx: Context, workspaceId: string, workspace
     try { return await task }
     finally { inflight.delete(id) }
   }
-  return { run, stop, dispose: () => {
+  return { run, stop, status, dispose: () => {
     for (const id of timers.keys()) { stopped.add(id); try { ownedAgent(id as SessionId)?.cancel({ kind: 'user' }, { keepInbox: false }) } catch { /* Do not cancel conflicting sessions. */ } }
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()

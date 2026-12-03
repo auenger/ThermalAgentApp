@@ -1,5 +1,9 @@
+import { inspectModelJobRepairReadiness } from './model-job-repair-readiness.js'
+import { collectModelJobRepairEvidence } from './model-job-repair-evidence.js'
 import { ModelJobRepairs } from './model-job-repairs.js'
 import { DynamicScriptService } from './dynamic-script-service.js'
+import { AgentAppOperations, type AppObservation } from './agent-app-operations.js'
+import { dispatchAppOperation } from './app-operation-http.js'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { createReadStream, mkdirSync } from 'node:fs'
@@ -16,7 +20,9 @@ import { pluginRuntimeReferences } from './plugin-runtime-references.js'
 import { MAX_PLUGIN_RELEASE_BYTES } from './plugin-release.js'
 import { ParameterPlanManager } from './parameter-plans.js'
 import { ModelPreparationManager, ModelPreparationConflict } from './model-preparations.js'
+import { CadVisualStateService, CadVisualStateError } from './cad-visual-state.js'
 import { taskModelFiles } from './task-model-files.js'
+import { resetTaskModelBinding } from './task-model-binding.js'
 import { ModelPreparationStore } from '@thermal-agent/sqlite-store'
 import { lockIcepakOperations, IcepakOperationBusyError } from './icepak-operation-lock.js'
 import { IcepakExecutionManager } from './execution-manager.js'
@@ -64,6 +70,7 @@ export interface CoreApp {
   nodeIdentity: NodeIdentity
   plugins: PluginHost
   dynamicScripts: DynamicScriptService
+  appOperations: AgentAppOperations
   close(): Promise<void>
 }
 
@@ -102,6 +109,8 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
   const dynamicScripts = new DynamicScriptService(home, database, artifacts, pluginClient, nodeIdentity.nodeId, modelStore, identity => !options.pluginClient && plugins.isCurrentIcepakRuntime(identity))
   plugins.attachRuntimeReferences(async () => [...await pluginRuntimeReferences(database, modelStore, artifacts), ...dynamicScripts.library.runs().map(run => run.runtime), ...dynamicScripts.library.iterations().flatMap(job => job.runtime ? [job.runtime] : [])])
   const modelPreparations = new ModelPreparationManager(home, database, artifacts, modelStore, pluginClient)
+  const cadVisualState = new CadVisualStateService(database, modelStore)
+  modelPreparations.attachVisualContext((taskId, inspectionId) => cadVisualState.get(taskId, inspectionId))
   const modelJobRepairs = new ModelJobRepairs(join(home, 'model-job-repairs'), modelPreparations, plugins)
   const readinessProbe = async (): Promise<IcepakEnvironmentProbe> =>
     effectiveIcepakProbe(await pluginClient.probeEnvironment(), database, artifacts)
@@ -153,6 +162,11 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
   const parameterPlans = new ParameterPlanManager(home, database, artifacts, pluginClient, executions)
   const agentRuntime = new DshRuntime(home, database, pluginClient, nodeIdentity.nodeId, plugins, dynamicScripts, modelJobRepairs, modelPreparations)
   const skillPublisher = new SkillPublisher(join(home, 'workspace'))
+  // Refresh generated instructions after an App upgrade; retain the approved definition and evidence.
+  for (const record of database.listSkills()) if (record.kind === 'WORKFLOW' && record.status === 'ENABLED' && record.publishedPath) {
+    const skill = database.getSkill(record.id)
+    if (skill) skillPublisher.publish(skill)
+  }
   const eventStream = new CoreEventStream(database)
   const reports = new ReportManager(home, database, artifacts, options.reportClient ?? plugins.report)
   remoteInput.start()
@@ -163,10 +177,31 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
 
   let lanPublisher: LanPublisher
   const handler = (request: IncomingMessage, response: ServerResponse) => {
-    void route(request, response, database, artifacts, taskWorkspace, pluginClient, launchProbe, sampleProjectPath, executions, parameterPlans, modelPreparations, dynamicScripts, plugins, agentRuntime, skillPublisher, reports, eventStream, lanPublisher, discovery, peerAuth, peerSecure, peerArtifacts, peerLeases, remoteRuns, peerTasks, peerDispatcher, autoDispatcher, webRoot, home, nodeIdentity).catch(error => writeError(response, error))
+    void route(request, response, database, artifacts, taskWorkspace, pluginClient, launchProbe, sampleProjectPath, executions, parameterPlans, modelPreparations, cadVisualState, dynamicScripts, plugins, agentRuntime, skillPublisher, reports, eventStream, lanPublisher, discovery, peerAuth, peerSecure, peerArtifacts, peerLeases, remoteRuns, peerTasks, peerDispatcher, autoDispatcher, webRoot, home, nodeIdentity).catch(error => writeError(response, error))
   }
   const server = createServer(handler)
   lanPublisher = new LanPublisher(handler)
+  const appCommandShutdown = new AbortController()
+  const appOperations = new AgentAppOperations(join(home, 'agent-operations'),
+    (input, commandId) => dispatchAppOperation(server, home, input, commandId, appCommandShutdown.signal),
+    resource => {
+      const task = resource.taskId ? database.getTask(resource.taskId) : null
+      if (!task || task.ownerNodeId !== nodeIdentity.nodeId) return { terminal: true, status: 'task-unavailable' }
+      if (resource.kind === 'task') return { terminal: ['WAITING_FOR_APPROVAL', 'COMPLETED', 'FAILED', 'CANCELLED', 'ESCALATED'].includes(task.executionStatus), status: task.executionStatus,
+        detail: { taskId: task.id, taskVersion: task.version, thermalVerdict: task.thermalVerdict } }
+      let item: { status?: string; state?: string } | undefined | null
+      if (resource.kind === 'model-job') item = modelPreparations.context(task.id).jobs.find(job => job.id === resource.id)
+      else if (resource.kind === 'repair') item = modelJobRepairs.list(task.id).find(repair => repair.jobId === resource.id)
+      else if (resource.kind === 'attempt') item = database.listTaskRuns(task.id).flatMap(run => database.listRunAttempts(run.id)).find(attempt => attempt.id === resource.id)
+      else if (resource.kind === 'script-run') item = dynamicScripts.library.runs(task.id).find(run => run.id === resource.id)
+      else if (resource.kind === 'iteration') item = dynamicScripts.library.iterations(task.id).find(iteration => iteration.id === resource.id)
+      else if (resource.kind === 'parameter-plan') item = database.listParameterPlans(task.id).find(plan => plan.id === resource.id)
+      const status = item?.state ?? item?.status
+      if (!status) return { terminal: true, status: 'resource-unavailable' }
+      const observation: AppObservation = { terminal: !['QUEUED', 'RUNNING', 'STARTING', 'CHECKING', 'STOPPING', 'generating', 'applying', 'replaying'].includes(status), status, detail: item }
+      return observation
+    })
+  agentRuntime.attachAppOperations(appOperations)
 
   return {
     server,
@@ -175,7 +210,10 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
     nodeIdentity,
     plugins,
     dynamicScripts,
+    appOperations,
     async close() {
+      appCommandShutdown.abort()
+      await appOperations.close()
       clearInterval(leaseSweep)
       await remoteInput.close()
       await remoteSolve.close()
@@ -196,6 +234,7 @@ export function createCoreApp(options: CoreAppOptions): CoreApp {
       await dynamicScripts.manager.close()
       await plugins.close()
       await dynamicScripts.close()
+      cadVisualState.close()
       modelStore.close()
       database.close()
     },
@@ -214,6 +253,7 @@ async function route(
   executions: IcepakExecutionManager,
   parameterPlans: ParameterPlanManager,
   modelPreparations: ModelPreparationManager,
+  cadVisualState: CadVisualStateService,
   dynamicScripts: DynamicScriptService,
   plugins: PluginHost,
   agentRuntime: DshRuntime,
@@ -235,6 +275,20 @@ async function route(
   nodeIdentity: NodeIdentity,
 ): Promise<void> {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+  if (url.pathname === '/api/app-operations' || url.pathname === '/api/agent/operations') {
+    if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', 'Agent 操作记录仅限本机')
+    if (request.method !== 'GET') throw new RequestError(405, 'METHOD_NOT_ALLOWED', 'Use GET')
+    const operations = agentRuntime.appOperations
+    if (!operations) throw new RequestError(503, 'OPERATIONS_UNAVAILABLE', 'App operations unavailable')
+    writeJson(response, 200, url.pathname === '/api/app-operations' ? operations.catalog(url.searchParams.get('query') ?? '') : operations.list())
+    return
+  }
+  const cancelWatch = url.pathname.match(/^\/api\/agent\/operations\/watches\/([a-f0-9-]{36})\/cancel$/u)
+  if (request.method === 'POST' && cancelWatch) {
+    if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', 'Agent 等待操作仅限本机')
+    assertLocalWriteOrigin(request)
+    writeJson(response, 200, { watch: agentRuntime.appOperations?.cancelWatch(cancelWatch[1]) }); return
+  }
   if (url.pathname === '/api/dynamic-scripts' || url.pathname.startsWith('/api/dynamic-scripts/') ||
     /^\/api\/tasks\/[^/]+\/(?:script-context|script-runs|script-iterations|script-evidence)(?:\/|$)/u.test(url.pathname)) {
     if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', '动态脚本仅限本机 App')
@@ -433,6 +487,22 @@ async function route(
     else throw new RequestError(404, 'NOT_FOUND', 'Unknown runtime operation')
     writeJson(response, 202, { runtime: await agentRuntime.runtimes.status() }); return
   }
+  if (request.method === 'GET' && url.pathname === '/api/agent/models') {
+    if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', 'DSH 模型目录仅限本机')
+    writeJson(response, 200, { catalog: await agentRuntime.sessionModel('models') }); return
+  }
+  const sessionModel = url.pathname.match(/^\/api\/agent\/sessions\/(session-[a-f0-9-]{36})\/model$/iu)
+  if (sessionModel) {
+    if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', 'DSH 模型切换仅限本机')
+    if (request.method === 'GET') { writeJson(response, 200, await agentRuntime.sessionModel('get-model', { sessionId: sessionModel[1] })); return }
+    if (request.method === 'POST') {
+      assertLocalWriteOrigin(request)
+      const body = await readJsonBody(request, 4096)
+      if (!isObject(body)) throw new RequestError(400, 'INVALID_MODEL', '模型选择必须为对象')
+      writeJson(response, 200, await agentRuntime.sessionModel('select-model', { ...body, sessionId: sessionModel[1] })); return
+    }
+    throw new RequestError(405, 'METHOD_NOT_ALLOWED', 'Use GET or POST')
+  }
   if (request.method === 'GET' && url.pathname === '/api/agent/status') {
     const status = agentRuntime.getStatus()
     writeJson(response, 200, { agent: isLoopbackAddress(request.socket.remoteAddress) ? status : { ...status, url: undefined, workspacePath: undefined } })
@@ -569,13 +639,19 @@ async function route(
       'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' })
     await pipeline(createReadStream(artifacts.resolveArtifact(sha)), response); return
   }
-  const repairRoute = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]{36})\/model-job-repairs(?:\/([0-9a-f-]{36})\/(diagnosis|start))?$/iu)
+  const repairRoute = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]{36})\/model-job-repairs(?:\/([0-9a-f-]{36})\/(diagnosis|start|preflight|evidence))?$/iu)
   if (repairRoute) {
     const [, taskId, jobId, action] = repairRoute
     assertLocalOwner(database, taskId, nodeIdentity.nodeId)
     if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', '作业修复仅限本机 App')
     assertLocalWriteOrigin(request)
-    if (request.method === 'GET' && action === 'diagnosis') writeJson(response, 200, await modelPreparations.diagnosis(taskId, jobId))
+    if (request.method === 'GET' && action === 'preflight') writeJson(response, 200, await inspectModelJobRepairReadiness(taskId, jobId, { manager: modelPreparations, repairs: agentRuntime.modelJobRepairs!, plugins, dsh: agentRuntime.getStatus() }))
+    else if (request.method === 'GET' && action === 'evidence') {
+      const evidence = await collectModelJobRepairEvidence(taskId, jobId, { manager: modelPreparations, repairs: agentRuntime.modelJobRepairs!, plugins, artifacts })
+      response.setHeader('Content-Disposition', `attachment; filename="model-repair-${jobId}.json"`)
+      writeJson(response, 200, evidence)
+    }
+    else if (request.method === 'GET' && action === 'diagnosis') writeJson(response, 200, await modelPreparations.diagnosis(taskId, jobId))
     else if (request.method === 'GET' && !action) writeJson(response, 200, { repairs: agentRuntime.modelJobRepairs!.list(taskId) })
     else if (request.method === 'POST' && action === 'start') {
       if (agentRuntime.getStatus().phase !== 'ready') throw new RequestError(409, 'DSH_NOT_READY', 'DSH 尚未就绪')
@@ -584,7 +660,21 @@ async function route(
     } else throw new RequestError(405, 'METHOD_NOT_ALLOWED', '不支持的修复操作')
     return
   }
-  const modelRoute = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]{36})\/(cad-inspections|model-preparations|model-spec|model-preparation-jobs)(?:\/([0-9a-f-]{36})(?:\/(validate|activate|cancel|initial-spec))?)?$/iu)
+  const visualRoute = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]{36})\/cad-visual-state$/iu)
+  if (visualRoute) {
+    const taskId = visualRoute[1]
+    assertLocalOwner(database, taskId, nodeIdentity.nodeId)
+    if (request.method === 'GET') {
+      writeJson(response, 200, { state: cadVisualState.get(taskId, url.searchParams.get('inspectionId') ?? '') }); return
+    }
+    if (request.method !== 'PUT') throw new RequestError(405, 'METHOD_NOT_ALLOWED', '请使用 PUT 保存部件对应')
+    if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', '部件对应和配置保存仅限本机 App')
+    assertLocalWriteOrigin(request)
+    const body = await readJsonBody(request, 2 * 1024 * 1024)
+    if (!isObject(body)) throw new RequestError(400, 'INVALID_VISUAL_STATE', '显示配置必须为对象')
+    writeJson(response, 200, { state: cadVisualState.save(taskId, body.state, body.expectedVersion) }); return
+  }
+  const modelRoute = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]{36})\/(cad-inspections|model-preparations|model-spec|model-preparation-jobs)(?:\/([0-9a-f-]{36})(?:\/(validate|activate|cancel|initial-spec|rebase-spec))?)?$/iu)
   if (modelRoute) {
     const [, taskId, collection, id, action] = modelRoute
     assertLocalOwner(database, taskId, nodeIdentity.nodeId)
@@ -598,6 +688,11 @@ async function route(
     assertLocalWriteOrigin(request)
     const body = await readJsonBody(request, 2 * 1024 * 1024)
     if (!isObject(body)) throw new RequestError(400, 'INVALID_REQUEST', '建模请求必须为对象')
+    if (request.method === 'POST' && collection === 'cad-inspections' && id && action === 'rebase-spec') {
+      const sourceTaskId = typeof body.sourceTaskId === 'string' ? body.sourceTaskId : taskId
+      assertLocalOwner(database, sourceTaskId, nodeIdentity.nodeId)
+      writeJson(response, 200, modelPreparations.rebaseSpec(taskId, id, String(body.sourceJobId ?? ''), sourceTaskId)); return
+    }
     if (request.method === 'POST' && collection === 'cad-inspections' && !id) {
       writeJson(response, 202, { job: modelPreparations.inspect(taskId, { requestId: String(body.requestId ?? ''), version: String(body.version ?? ''), healing: body.healing as boolean }) }); return
     }
@@ -764,6 +859,34 @@ async function route(
     writeJson(response, 201, { task })
     return
   }
+  const replaceModel = url.pathname.match(/^\/api\/tasks\/([a-f0-9-]{36})\/replace-model$/iu)
+  if (request.method === 'POST' && replaceModel) {
+    if (!isLoopbackAddress(request.socket.remoteAddress)) throw new RequestError(403, 'LOCAL_ONLY', '模型切换仅限本机')
+    assertLocalWriteOrigin(request)
+    const taskId = replaceModel[1]
+    assertLocalOwner(database, taskId, nodeIdentity.nodeId)
+    const current = database.getTask(taskId)!
+    const body = await readJsonBody(request)
+    const expectedVersion = parseExpectedVersionInput(body).expectedVersion
+    if (current.version !== expectedVersion) throw new VersionConflictError(expectedVersion, current.version)
+    if (!isObject(body) || typeof body.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(body.sha256)) throw new RequestError(400, 'INVALID_MODEL', '提供已上传模型的 sha256')
+    if (modelPreparations.hasActiveTask(taskId) || agentRuntime.modelJobRepairs?.list(taskId).some(item => ['generating', 'applying', 'replaying'].includes(item.state))) throw new RequestError(409, 'MODEL_PREPARATION_ACTIVE', '先停止当前任务的建模或修复操作，再切换模型')
+    const fork = current.executionStatus !== 'DRAFT'
+    const replacementId = randomUUID()
+    const targetId = fork ? replacementId : current.id
+    const snapshot = await prepareIntakeSnapshot({ ...resetTaskModelBinding(current.requirementSnapshot), modelSha256: body.sha256,
+      ...(fork ? { parentTaskId: current.id, modelReplacementOfTaskId: current.id } : {}) }, database, home)
+    const bound = await bindTaskSnapshot(targetId, snapshot, taskWorkspace, artifacts, database)
+    if (database.getTask(taskId)?.version !== expectedVersion) throw new VersionConflictError(expectedVersion, database.getTask(taskId)!.version)
+    if (modelPreparations.hasActiveTask(taskId)) throw new RequestError(409, 'MODEL_PREPARATION_ACTIVE', '建模操作已开始，请先停止')
+    const task = fork ? database.createTask(createTask({ title: `${current.title} · 换模`, description: current.description,
+      ownerNodeId: current.ownerNodeId, requirementSnapshot: bound }, undefined, replacementId))
+      : database.updateTaskDraft(taskId, current.title, current.description, bound, expectedVersion)
+    if (!fork) agentRuntime.appOperations?.cancelTaskWatches(taskId)
+    database.addTaskNote(task.id, 'DSH / App', `切换工程模型：${String(current.requirementSnapshot.modelSha256 ?? '未绑定')} → ${body.sha256}；旧作业与证据保留。`)
+    writeJson(response, 200, { task, mode: fork ? 'forked' : 'updated-draft', sourceTaskId: current.id,
+      nextOperations: task.requirementSnapshot.modelKind === 'CAD' ? ['model.inspect', 'model.initial-spec', 'model.save-spec', 'model.prepare', 'model.validate', 'model.activate'] : ['model.check', 'task.update', 'task.transition'] }); return
+  }
   const taskMatch = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]+)$/iu)
   if (request.method === 'PATCH' && taskMatch) {
     const value = await readJsonBody(request)
@@ -772,7 +895,13 @@ async function route(
     if (!current) throw new TaskNotFoundError(taskMatch[1])
     if (current.ownerNodeId !== nodeIdentity.nodeId) throw new RequestError(403, 'NOT_OWNER', 'only the owner may edit this draft')
     const input = parseCreateTaskInput({ ...value, ownerNodeId: nodeIdentity.nodeId })
-    const snapshot = await prepareIntakeSnapshot(input.requirementSnapshot, database, home)
+    const changedModel = input.requirementSnapshot.modelSha256 !== current.requirementSnapshot.modelSha256
+    if (changedModel && modelPreparations.hasActiveTask(current.id)) throw new RequestError(409, 'MODEL_PREPARATION_ACTIVE', '先停止建模操作再更换模型')
+    const snapshot = await prepareIntakeSnapshot(changedModel ? { ...resetTaskModelBinding(input.requirementSnapshot), modelSha256: input.requirementSnapshot.modelSha256,
+      // PATCH is also the App's explicit confirm-and-save action. Keep its new plan choice,
+      // while discarding old source/validation bindings; READY still checks the new model.
+      planConfirmed: input.requirementSnapshot.planConfirmed === true,
+      ...(input.requirementSnapshot.autoFanRatio !== undefined ? { autoFanRatio: input.requirementSnapshot.autoFanRatio } : {}) } : input.requirementSnapshot, database, home)
     const taskSnapshot = await bindTaskSnapshot(current.id, snapshot, taskWorkspace, artifacts, database)
     const hypotheses = recommendOptimizationSkills(database, `${input.title}\n${input.description}\n${String(snapshot.workCondition ?? '')}\n${String(snapshot.criticalPoints ?? '')}`).filter(item => item.suggested)
     const expectedVersion = parseExpectedVersionInput(value).expectedVersion
@@ -873,7 +1002,15 @@ async function route(
       }
     }
     const task = database.transitionTask(transitionMatch[1], input.status, input.expectedVersion, input.reason)
-    if (input.status === 'CANCELLED') modelPreparations.cancelTaskJobs(task.id)
+    if (input.status === 'CANCELLED') {
+      agentRuntime.modelJobRepairs?.interruptTask(task.id, 'Task cancelled; stop repair generation and do not replay its model operation.')
+      modelPreparations.cancelTaskJobs(task.id)
+      executions.cancelTask(task.id)
+      parameterPlans.cancelTask(task.id)
+      dynamicScripts.iterations.cancelTask(task.id)
+      dynamicScripts.manager.cancelTask(task.id)
+      agentRuntime.appOperations?.cancelTaskWatches(task.id)
+    }
     if (input.status === 'READY') database.updateSkillRunStep(task.id, 'confirm', 'COMPLETED', { taskVersion: task.version })
     writeJson(response, 200, { task })
     return
@@ -978,7 +1115,7 @@ async function route(
   }
   const parameterContextMatch = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]+)\/parameters$/iu)
   if (request.method === 'GET' && parameterContextMatch) {
-    writeJson(response, 200, await parameterPlans.context(parameterContextMatch[1]))
+    writeJson(response, 200, await parameterPlans.context(parameterContextMatch[1], url.searchParams.get('sourceAttemptId') ?? undefined))
     return
   }
   const parameterRefreshMatch = url.pathname.match(/^\/api\/tasks\/([0-9a-f-]+)\/parameters\/refresh$/iu)
@@ -1331,7 +1468,7 @@ function writeError(response: ServerResponse, error: unknown): void {
     writeJson(response, 409, { error: { code: 'INVALID_TASK_TRANSITION', message: error.message } })
     return
   }
-  if (error instanceof ModelPreparationConflict) {
+  if (error instanceof ModelPreparationConflict || error instanceof CadVisualStateError) {
     writeJson(response, error.status, { error: { code: error.code, message: error.message } }); return
   }
   if (error instanceof IcepakOperationBusyError) {

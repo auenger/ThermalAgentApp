@@ -78,6 +78,8 @@ export class DshHost {
 
   getStatus(): DshStatus { return { ...this.state } }
 
+  hasLiveProcess(): boolean { return Boolean(this.child?.pid && this.child.exitCode === null && this.child.signalCode === null) }
+
   private update(status: DshStatus): void {
     this.state = { version: this.state.version, releaseChannel: this.state.releaseChannel, ...status }
     this.onStatus({ ...this.state })

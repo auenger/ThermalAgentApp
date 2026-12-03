@@ -189,7 +189,11 @@ test('explicit retry creates a bounded new Attempt from the immutable input', as
     async solveProject(input) {
       calls += 1
       assert.equal(await readFile(input.projectPath, 'utf8'), 'retry-source')
-      if (calls === 1) throw new Error('simulated AEDT interruption')
+      if (calls === 1) {
+        await mkdir(input.outputDir, { recursive: true })
+        await writeFile(join(input.outputDir, 'failure.json'), JSON.stringify({ desktopMessages: ['Mesh failed'] }))
+        throw new Error('simulated AEDT interruption')
+      }
       const artifactDir = join(input.outputDir, 'artifacts')
       await mkdir(artifactDir, { recursive: true })
       const solved = join(artifactDir, 'Project1.aedt')
@@ -209,6 +213,10 @@ test('explicit retry creates a bounded new Attempt from the immutable input', as
   const first = await manager.startBaseline(task.id, { projectPath: source })
   const failed = await waitFor(() => database.getTask(task.id)?.executionStatus === 'FAILED' && database.getTask(task.id), 'first attempt did not fail')
   assert.equal(database.getAttempt(first.attempt.id)?.status, 'FAILED')
+  const logs = database.listAttemptArtifacts(first.attempt.id).filter(item => item.role === 'LOG')
+  assert.equal(logs.length, 2, 'host failure and plugin diagnostics must survive failure')
+  const captured = await Promise.all(logs.map(item => readFile(artifacts.resolveArtifact(item.sha256), 'utf8')))
+  assert.ok(captured.some(text => text.includes('Mesh failed')))
 
   const retry = await manager.retryLatestRun(task.id, failed.version)
   const reviewed = await waitFor(

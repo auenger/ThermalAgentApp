@@ -675,6 +675,7 @@ test('repair application refuses missing engineering policy and stale environmen
   host.setAutomaticRepair(true)
   await host.applyReadyRepairs()
   assert.equal(host.status().repairApplications[0].state, 'pending')
+  assert.match(host.status().repairApplications[0].blockedReason, /工程验证样例与求解预算/)
   assert.equal(host.repairContext(base).application.engineeringConfigured, false)
   await assert.rejects(host.applyRepairCandidate('../policy.json'), /Invalid repair candidate/)
 })
@@ -702,6 +703,33 @@ test('locally admitted repair runs host validation, persists its result and neve
   assert.equal(host.status().active['report-reportlab'].current,candidate.packageDigest)
   await host.rollback('report-reportlab')
   assert.equal(host.status().active['report-reportlab'].current,base)
+})
+
+test('advancing the active plugin makes older candidates visibly stale and rejects staging from the obsolete base', async t => {
+  const f = await fixture(t), host = new PluginHost(f.home, f.options)
+  t.after(() => host.close())
+  await host.reconcile()
+  const base = host.status().active['report-reportlab'].current
+  const context = host.repairContext(base), path = 'python/adapter/__main__.py'
+  const proposal = version => ({ schemaVersion: 1, basePackageDigest: base,
+    environmentDigest: context.validations[0].environmentDigest, version, reason: 'Stale candidate fixture',
+    files: [{ path, content: host.repairContext(base, path).source.content.replaceAll('1.0.0', version) }] })
+  const first = host.stageRepairCandidate(proposal('1.0.1'))
+  const olderBase = host.stageRepairCandidate(proposal('1.0.2'))
+  host.validateRelease = async () => [{ name: 'host-test-fixture', passed: true, detail: 'Admission test substitute' }]
+  await host.applyRepairCandidate(first.id)
+  const status = host.status()
+  assert.equal(status.repairApplications.find(item => item.candidateId === first.id).state, 'active')
+  assert.equal(status.repairApplications.find(item => item.candidateId === first.id).blockedReason, undefined)
+  const stale = status.repairApplications.find(item => item.candidateId === olderBase.id)
+  assert.equal(stale.state, 'stale')
+  assert.equal(stale.admitted, false)
+  assert.match(stale.blockedReason, /当前插件版本已变化/)
+  assert.throws(() => host.stageRepairCandidate(proposal('1.0.3')), /当前插件版本已变化/)
+  await assert.rejects(host.applyRepairCandidate(olderBase.id), /当前插件版本已变化/)
+  assert.equal(host.status().repairCandidates.candidates.length, 2)
+  assert.equal(host.status().active['report-reportlab'].current, first.packageDigest)
+  assert.equal(host.store.list().revisions.some(item => item.digest === olderBase.packageDigest), false)
 })
 
 test('failed repair validation retains the previous plugin and does not loop automatically', async t => {
@@ -759,4 +787,27 @@ test('candidate admission rejects changed environment and corrupted candidate by
   await writeFile(join(f.home,'repair-candidates',candidate.id,'registry','packages',candidate.packageDigest,path),'tampered')
   await assert.rejects(host.applyRepairCandidate(candidate.id),/integrity|digest|changed/i)
   assert.equal(host.status().active['report-reportlab'].current,base)
+})
+
+test('reinstall accepts changed bundled bytes at the same version without Icepak installed', async t => {
+  const f = await fixture(t)
+  const first = new PluginHost(f.home, f.options)
+  assert.equal((await first.icepak.probeEnvironment()).status, 'NOT_INSTALLED')
+  const old = first.status().active['icepak-pyaedt'].current
+  await first.close()
+  const entry = join(f.options.icepak.pluginRoot, 'adapter', '__main__.py')
+  await writeFile(entry, `${await readFile(entry, 'utf8')}\n# bundled compatibility fix\n`)
+  const upgraded = new PluginHost(f.home, f.options)
+  try {
+    assert.equal((await upgraded.icepak.probeEnvironment()).status, 'NOT_INSTALLED')
+    const active = upgraded.status().active['icepak-pyaedt']
+    assert.notEqual(active.current, old)
+    assert.equal(active.previous, old)
+    upgraded.store.verify(old)
+  } finally { await upgraded.close() }
+  const restarted = new PluginHost(f.home, f.options)
+  try {
+    assert.equal((await restarted.icepak.probeEnvironment()).status, 'NOT_INSTALLED')
+    assert.notEqual(restarted.status().active['icepak-pyaedt'].current, old)
+  } finally { await restarted.close() }
 })

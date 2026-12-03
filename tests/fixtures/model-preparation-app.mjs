@@ -6,7 +6,7 @@ import { createCoreApp } from '@thermal-agent/core'
 import { createTask } from '@thermal-agent/domain'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
-export async function modelApp(existingHome, { realCad = false } = {}) {
+export async function modelApp(existingHome, { realCad = false, transformInspectionResult = result => result, runtimeIdentity } = {}) {
   const home = existingHome ?? await mkdtemp(join(tmpdir(), 'thermal-model-test-'))
   const controls = { returnedVersion: '2024.2', delay: 0, failedValidation: false, badPath: false, calls: [] }
   const env = { aedtVersion: '2024.2', pyaedtVersion: 'test', evidenceKind: 'TEST_DOUBLE' }
@@ -27,13 +27,13 @@ export async function modelApp(existingHome, { realCad = false } = {}) {
     async inspectCad(input, options) {
       controls.calls.push({ method: 'inspect', input })
       options?.onProgress?.('cad_importing'); await wait(options)
-      const catalog = { schemaVersion: 1, inspectionId: input.inspectionId, sourceSha256: input.sourceSha256, units: 'mm', boundingBox: [0, 0, 0, 30, 30, 12],
+      const catalog = { schemaVersion: 1, inspectionId: input.inspectionId, sourceSha256: input.sourceSha256, units: 'mm', boundingBox: realCad ? [0, 0, 0, 30, 30, 20] : [0, 0, 0, 30, 30, 12],
         objects: [{ key: input.inspectionId + ':CPU', name: 'CPU', type: 'Solid', boundingBox: realCad ? [10, 10, 0, 20, 20, 2] : [5, 5, 0, 15, 15, 2], volume: 200, materialName: null },
           { key: input.inspectionId + ':Sink', name: 'Sink', type: 'Solid', boundingBox: realCad ? [0, 0, 2, 30, 30, 20] : [0, 0, 2, 30, 30, 12], volume: realCad ? 6750 : 9000, materialName: 'aluminum' }], diagnostics: [] }
       const projectPath = await write(input.outputDir, 'Imported.aedt', 'imported-geometry')
       const catalogPath = await write(input.outputDir, 'objects.json', catalog)
-      return { status: 'ok', operation: 'inspect_cad', inputSha256: input.sourceSha256, catalog, projectPath, environment: { ...env, aedtVersion: controls.returnedVersion },
-        artifacts: [{ role: 'IMPORTED_PROJECT', path: controls.badPath ? await write(home, 'outside.aedt', 'unsafe') : projectPath }, { role: 'OBJECT_CATALOG', path: catalogPath }] }
+      return transformInspectionResult({ status: 'ok', operation: 'inspect_cad', inputSha256: input.sourceSha256, catalog, projectPath, environment: { ...env, aedtVersion: controls.returnedVersion },
+        artifacts: [{ role: 'IMPORTED_PROJECT', path: controls.badPath ? await write(home, 'outside.aedt', 'unsafe') : projectPath }, { role: 'OBJECT_CATALOG', path: catalogPath }] })
     },
     async prepareModel(input, options) {
       controls.calls.push({ method: 'prepare', input }); await wait(options)
@@ -58,6 +58,11 @@ export async function modelApp(existingHome, { realCad = false } = {}) {
         validation: { verified: true, checks: [] }, solve: { attempted: true, succeeded: true, setup: 'ThermalBaseline' },
         artifacts: { projectPath }, metrics: { tmaxC: 65, converged: true, solverNormalCompletion: true } }
     },
+  }
+  if (runtimeIdentity) plugin.pinRuntime = async expected => {
+    const identity = structuredClone(runtimeIdentity())
+    if (expected && ['pluginId', 'pluginVersion', 'packageDigest', 'environmentDigest'].some(key => expected[key] !== identity[key])) throw new Error('Pinned plugin environment or identity changed')
+    return { identity, port: plugin, release() {} }
   }
   const app = createCoreApp({ home, pluginClient: plugin, startAgentRuntime: false, startRemoteSolve: false, discoveryOptions: { multicast: false } })
   app.server.listen(0, '127.0.0.1'); await new Promise(done => app.server.once('listening', done))

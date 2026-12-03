@@ -89,6 +89,31 @@ test('only matching host candidate evidence settles a repair and stopping clears
   assert.equal(f.stopped.length, 1)
 })
 
+test('provider failure and idle without a candidate terminate accepted repairs before their deadline', async t => {
+  for (const state of ['failed', 'idle']) {
+    const f = await fixture(t)
+    f.transport.status = async () => ({ state, error: 'DSH model turn failed: AUTHENTICATION; HTTP 401' })
+    await f.jobs.reconcile(() => f.input, f.transport)
+    await f.jobs.reconcile(() => f.input, f.transport)
+    const job = f.jobs.status().jobs[0]
+    assert.equal(job.state, 'failed')
+    assert.match(job.error, /AUTHENTICATION.*401/)
+    assert.equal(f.stopped.length, 1)
+    await f.jobs.reconcile(() => f.input, f.transport)
+    assert.equal(f.dispatched.length, 1)
+    assert.equal(JSON.parse(await readFile(f.path, 'utf8')).jobs[0].error, job.error)
+  }
+})
+
+test('a candidate arriving while session status is read is retained even when the turn has ended', async t => {
+  const f = await fixture(t)
+  f.transport.status = async () => { f.input.candidates.push({ ...target, id: 'e'.repeat(64) }); return { state: 'idle' } }
+  await f.jobs.reconcile(() => f.input, f.transport)
+  await f.jobs.reconcile(() => f.input, f.transport)
+  assert.equal(f.jobs.status().jobs[0].state, 'candidate-ready')
+  assert.equal(f.jobs.status().jobs[0].candidateId, 'e'.repeat(64))
+})
+
 test('policy change or close during admission cancels after the acknowledgement', async t => {
   for (const action of ['policy', 'close', 'environment']) {
     const f = await fixture(t)
@@ -145,7 +170,7 @@ function controlFixture(t) {
   const agents = new Map(), prompts = [], cancellations = [], archives = []
   const ctx = { agents: { get: id => agents.get(id) }, workspaceRegistry: { archiveSession: async id => { archives.push(id) } },
     sessionController: { list: async () => ({ items: [] }), create: async request => {
-      agents.set(request.sessionId, { session: { header: { cwd: '/workspace', agentPreset: request.agentPreset } },
+      agents.set(request.sessionId, { status: 'idle', session: { header: { cwd: '/workspace', agentPreset: request.agentPreset } },
         cancel: (...args) => cancellations.push(args), whenIdle: async () => {} })
       return { sessionId: request.sessionId, agentPreset: request.agentPreset }
     }, prompt: async request => { prompts.push(request); return { accepted: true } } } }
@@ -154,6 +179,29 @@ function controlFixture(t) {
   const input = { ...target, sessionId: 'session-11111111-1111-4111-8111-111111111111', requestId: 'repair-22222222-2222-4222-8222-222222222222', deadline: Date.now() + 60_000 }
   return { ctx, control, input, agents, prompts, cancellations, archives }
 }
+
+test('repair status reads owned session events without resuming or exporting provider messages', async t => {
+  const f = controlFixture(t)
+  let events = []
+  f.ctx.sessionController.inspect = async () => ({ meta: f.agents.get(f.input.sessionId).session.header, events })
+  await assert.rejects(f.control.status(f.input.sessionId), /not admitted/)
+  await f.control.run(f.input)
+  assert.deepEqual(await f.control.status(f.input.sessionId), { state: 'running' }, 'accepted prompt may still be queued')
+  events = [{ type: 'turn/end', data: { reason: { kind: 'error', error: { code: 'AUTHENTICATION', status: 401, message: 'Bearer sk-secret-request' } } } }]
+  const status = await f.control.status(f.input.sessionId)
+  assert.equal(status.state, 'failed'); assert.match(status.error, /AUTHENTICATION.*401/)
+  assert.doesNotMatch(JSON.stringify(status), /secret|Bearer/)
+  f.agents.get(f.input.sessionId).status = 'running'
+  assert.deepEqual(await f.control.status(f.input.sessionId), { state: 'running' })
+  f.agents.get(f.input.sessionId).status = 'idle'
+  events = [{ type: 'turn/end', data: { reason: { kind: 'completed' } } }]
+  assert.equal((await f.control.status(f.input.sessionId)).state, 'idle')
+  events.push({ type: 'turn/start', data: { turn: 2 } })
+  assert.equal((await f.control.status(f.input.sessionId)).state, 'running')
+  f.agents.get(f.input.sessionId).session.header.cwd = '/foreign'
+  await assert.rejects(f.control.status(f.input.sessionId), /Not an owned/)
+  assert.equal(f.prompts.length, 1)
+})
 
 test('repair transport uses fixed prompt and preset, rejects replay and discards queued work on stop', async t => {
   const f = controlFixture(t)

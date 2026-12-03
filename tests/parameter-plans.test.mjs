@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { randomUUID } from 'node:crypto'
 import { parseParameterPlanRequest, resolveParameterChanges, parseEditableParameters, parameterValueSchema } from '../packages/contracts/dist/index.js'
 import { LocalDatabase } from '@thermal-agent/sqlite-store'
 import { parameterApp, waitFor, parameters } from './fixtures/parameter-app.mjs'
@@ -216,4 +217,85 @@ test('startup recovery reconnects a run created before its plan acknowledgment w
   assert.equal(recovered.status, 'EXECUTED')
   assert.equal(recovered.runId, run.run.id)
   assert.equal(recovered.executionTaskId, f.task.id)
+})
+
+test('DSH can continue parameter changes after a successful candidate by creating a new linked baseline', async t => {
+  const f = await parameterApp(); t.after(() => f.close())
+  const first = await submit(f)
+  await f.request(`/api/tasks/${f.task.id}/parameter-plans/${first.id}/execute`, { expectedVersion: f.app.database.getTask(f.task.id).version })
+  await waitFor(() => f.app.database.getTask(f.task.id).executionStatus === 'WAITING_FOR_APPROVAL')
+  const context = (await f.request(`/api/tasks/${f.task.id}/parameters`)).body
+  assert.equal(context.canOptimize, true)
+  assert.notEqual(context.sourceAttemptId, f.context.sourceAttemptId)
+  assert.equal(context.baselineTmaxC, 78)
+  const sessionId = `session-${randomUUID()}`
+  const admitted = await f.app.appOperations.execute({ operation: 'parameters.plan', requestId: randomUUID(), params: { taskId: f.task.id }, body: requestFor(context, [{ parameterId: 'material:HeatSink', value: 'copper', role: 'design' }]) }, sessionId)
+  assert.equal(admitted.command.state, 'succeeded')
+  const plan = await waitFor(() => { const value = f.app.database.getParameterPlan(admitted.command.result.plan.id); return value.status !== 'CHECKING' && value })
+  assert.equal(plan.sourceSha256, context.sourceSha256)
+  const before = f.app.database.getTask(f.task.id)
+  const executed = await f.app.appOperations.execute({ operation: 'parameters.execute', requestId: randomUUID(), params: { taskId: f.task.id, planId: plan.id }, body: { expectedVersion: before.version } }, sessionId)
+  assert.equal(executed.command.state, 'succeeded', JSON.stringify(executed.command))
+  const childId = executed.command.result.plan.executionTaskId
+  assert.notEqual(childId, f.task.id)
+  await waitFor(() => f.app.database.getTask(childId).executionStatus === 'WAITING_FOR_APPROVAL')
+  assert.equal(f.app.database.getTask(childId).requirementSnapshot.parameterChangePurpose, 'design')
+  assert.equal(f.app.database.getTask(childId).requirementSnapshot.parentBaselineAttemptId, context.sourceAttemptId)
+  assert.deepEqual(f.app.database.getTask(f.task.id), before)
+  const solve = f.calls.filter(call => call.kind === 'solve').at(-1)
+  assert.equal(solve.input.baselineMetrics, undefined)
+  assert.ok(solve.bytes.includes('copper'))
+  assert.ok(executed.watch)
+})
+
+test('cancelling the task stops an active parameter solve rather than just changing its task label', async t => {
+  const f = await parameterApp(); t.after(() => f.close())
+  const plan = await submit(f)
+  f.plugin.solveProject = async (_input, options) => new Promise((_resolve, reject) => {
+    if (options.signal.aborted) reject(new Error('cancelled'))
+    else options.signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true })
+  })
+  const started = await f.request(`/api/tasks/${f.task.id}/parameter-plans/${plan.id}/execute`, { expectedVersion: f.app.database.getTask(f.task.id).version })
+  assert.equal(started.response.status, 202)
+  const running = f.app.database.getTask(f.task.id)
+  assert.equal(running.executionStatus, 'RUNNING')
+  const cancelled = await f.request(`/api/tasks/${f.task.id}/transitions`, { status: 'CANCELLED', expectedVersion: running.version })
+  assert.equal(cancelled.response.status, 200)
+  const attempt = await waitFor(() => {
+    const value = f.app.database.listRunAttempts(started.body.plan.runId).at(-1)
+    return value.status === 'CANCELLED' && value
+  })
+  assert.equal(attempt.errorCode, 'USER_CANCELLED')
+})
+
+test('a task cancelled during parameter verification cannot later receive a verified plan', async t => {
+  const f = await parameterApp(); t.after(() => f.close())
+  f.plugin.checkDelay = 100
+  const started = await f.request(`/api/tasks/${f.task.id}/parameter-plans`, requestFor(f.context))
+  const cancelled = await f.request(`/api/tasks/${f.task.id}/transitions`, { status: 'CANCELLED', expectedVersion: f.app.database.getTask(f.task.id).version })
+  assert.equal(cancelled.response.status, 200)
+  const plan = await waitFor(() => { const item = f.app.database.getParameterPlan(started.body.plan.id); return item.status !== 'CHECKING' && item })
+  assert.equal(plan.status, 'FAILED')
+  assert.match(plan.error, /取消/)
+  assert.equal(plan.verifiedProjectSha256, null)
+})
+
+test('task cancellation during child-project staging prevents a late derived task and solve', async t => {
+  const f = await parameterApp(); t.after(() => f.close())
+  const plan = await submit(f, [{ parameterId: 'boundary-power:CPU', value: '15W', role: 'operating-condition' }])
+  let resume, entered
+  const waiting = new Promise(resolve => { resume = resolve }), staging = new Promise(resolve => { entered = resolve })
+  const materialize = f.app.artifacts.materialize.bind(f.app.artifacts)
+  f.app.artifacts.materialize = async (...args) => { entered(); await waiting; return materialize(...args) }
+  const start = f.request(`/api/tasks/${f.task.id}/parameter-plans/${plan.id}/execute`, { expectedVersion: f.app.database.getTask(f.task.id).version })
+  await staging
+  const stop = await f.request(`/api/tasks/${f.task.id}/transitions`, { status: 'CANCELLED', expectedVersion: f.app.database.getTask(f.task.id).version })
+  assert.equal(stop.response.status, 200)
+  resume()
+  const result = await start
+  assert.notEqual(result.response.status, 202)
+  assert.equal(f.app.database.getParameterPlan(plan.id).status, 'FAILED')
+  assert.equal(f.app.database.getParameterPlan(plan.id).executionTaskId, null)
+  assert.equal(f.app.database.listTasks().length, 1)
+  assert.equal(f.calls.filter(call => call.kind === 'solve').length, 1)
 })

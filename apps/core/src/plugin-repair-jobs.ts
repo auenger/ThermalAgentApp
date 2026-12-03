@@ -18,6 +18,7 @@ export interface RepairJobInputs {
 export interface RepairJobTransport {
   dispatch(job: Readonly<RepairJob>): Promise<void>
   stop(job: Readonly<RepairJob>): Promise<void>
+  status?(job: Readonly<RepairJob>): Promise<{ state: 'running' | 'idle' | 'failed'; error?: string }>
 }
 const digest = /^[a-f0-9]{64}$/u
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
@@ -112,6 +113,17 @@ export class PluginRepairJobs {
       else if (candidate) await this.stop(job, 'candidate-ready', transport, candidate.id)
       else if (this.closing || !input.enabled || !input.targets.some(item => identity(item) === job.id)) await this.stop(job, 'cancelled', transport)
       else if (this.now() >= job.deadline) await this.stop(job, 'timed-out', transport)
+      else if (transport.status) {
+        const status = await transport.status(structuredClone(job))
+        // A candidate may have arrived during the status read. Admission evidence wins
+        // over the normal idle transition after the model's last tool call.
+        const arrived = read().candidates.find(item => identity(item) === job.id)
+        if (arrived) await this.stop(job, 'candidate-ready', transport, arrived.id)
+        else if (status.state === 'failed' || status.state === 'idle') {
+          this.update(job.id, { error: (status.error ?? 'DSH repair session ended without a candidate').slice(0, 500) })
+          await this.stop(job, 'failed', transport)
+        }
+      }
     }
     input = read()
     if (this.closing || !input.enabled || input.canDispatch === false || this.jobs.some(live)) return

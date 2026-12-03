@@ -9,11 +9,12 @@ import { pinIcepakPlugin, type PinnedIcepakPlugin, type IcepakPluginPort } from 
 import { TaskWorkspace } from './task-workspace.js'
 import { provesIcepakSolve } from './icepak-readiness.js'
 
-/** Internal executor. Only a local user action may approve/start a persisted bounded plan. */
+/** Internal executor. The App and its Agent may start a persisted bounded plan under the current task contract. */
 export class DynamicScriptIterations {
   private readonly workspace: TaskWorkspace
   private starting = false
   private closing = false
+  private readonly cancellations = new Map<string, number>()
   private active?: { id: string; controller: AbortController; promise: Promise<void> }
   constructor(home: string, private readonly library: DynamicScriptLibrary, private readonly scripts: DynamicScriptManager,
     private readonly artifacts: ArtifactStore, private readonly plugin: IcepakPluginPort,
@@ -34,11 +35,14 @@ export class DynamicScriptIterations {
     let pinned: PinnedIcepakPlugin | undefined
     try {
       let job = this.library.iteration(id)
+      const cancellation = this.cancellations.get(job.taskId) ?? 0
       if (job.status !== 'DRAFT') throw new Error('Only a new draft can be started')
       const script = this.library.get(job.plan.scriptId)
       if (script.disabled) throw new Error('Script is disabled')
       parseIterationPlan(job.plan, script)
       pinned = await pinIcepakPlugin(this.plugin)
+      if (cancellation !== (this.cancellations.get(job.taskId) ?? 0)) throw new Error('Task cancelled during iteration startup')
+      this.checkAuthorization?.({ ...job, approvedTaskVersion })
       if (this.closing) throw new Error('Iteration manager is closing')
       job = this.library.saveIteration({ ...job, status: 'RUNNING', startedAt: new Date().toISOString(), runtime: pinned.identity, approvedTaskVersion })
       const controller = new AbortController(), lease = pinned
@@ -52,6 +56,10 @@ export class DynamicScriptIterations {
   cancel(id: string): void {
     if (this.active?.id !== id) throw new Error('Iteration is not active')
     this.active.controller.abort()
+  }
+  cancelTask(taskId: string): void {
+    this.cancellations.set(taskId, (this.cancellations.get(taskId) ?? 0) + 1)
+    if (this.active && this.library.iteration(this.active.id).taskId === taskId) this.active.controller.abort()
   }
   async wait(id: string): Promise<ScriptIteration> {
     if (this.active?.id === id) await this.active.promise
