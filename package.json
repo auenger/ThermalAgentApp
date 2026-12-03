@@ -1,6 +1,6 @@
 {
   "name": "thermal-agent-app",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "main": "apps/desktop/dist/main.js",
@@ -16,7 +16,7 @@
     "test:report": "uv run --project plugins/report-reportlab python -m unittest discover -s plugins/report-reportlab/tests -v",
     "dev:core": "pnpm build && node --enable-source-maps apps/core/dist/cli.js",
     "dev:web": "pnpm --filter @thermal-agent/web dev",
-    "dev:desktop": "pnpm build && electron apps/desktop",
+    "dev:desktop": "pnpm build && node scripts/start-desktop.mjs",
     "smoke:gui": "electron scripts/smoke-electron-gui.mjs",
     "package:win": "pnpm build && node scripts/verify-windows-runtime.mjs && electron-builder --win nsis --x64",
     "package:win:cross": "pnpm build && electron-builder --win nsis --x64 -c.npmRebuild=false -c.directories.output=release-cross",

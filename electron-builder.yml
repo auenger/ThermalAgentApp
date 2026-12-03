@@ -1,5 +1,7 @@
 appId: com.thermalagent.desktop
 productName: Thermal Agent
+toolsets:
+  nsis: '1.2.1'
 directories:
   output: release
 asar: true
@@ -31,6 +33,7 @@ extraResources:
     filter:
       - diagnose-dsh-startup.mjs
       - accept-installed-runtime.mjs
+      - accept-model-job-repair.mjs
       - verify-windows-runtime.mjs
       - probe-windows-plugin-isolation.mjs
   - from: assets/cad

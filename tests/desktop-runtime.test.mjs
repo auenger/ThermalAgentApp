@@ -86,7 +86,7 @@ test('packaged desktop points plain Node and Python at unpacked resources', asyn
     join(unpacked, 'plugins', 'dsh-thermal', 'dist', 'launcher.mjs'),
     join(unpacked, 'plugins', 'dsh-thermal', 'package.json'),
     join(unpacked, 'node_modules', 'pnpm', 'bin', 'pnpm.mjs'),
-    ...['accept-installed-runtime.mjs', 'verify-windows-runtime.mjs', 'probe-windows-plugin-isolation.mjs'].map(name => join(resources, 'runtime-checks', name)),
+    ...['accept-installed-runtime.mjs', 'accept-model-job-repair.mjs', 'verify-windows-runtime.mjs', 'probe-windows-plugin-isolation.mjs'].map(name => join(resources, 'runtime-checks', name)),
     join(resources, 'python', 'Lib', 'venv', '__main__.py'), join(resources, 'python', 'Lib', 'ensurepip', '__main__.py'),
   ]
   const nativeModules = [

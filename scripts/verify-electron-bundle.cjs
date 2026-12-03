@@ -44,6 +44,7 @@ function verifyBundle(appOutDir) {
     'Python venv': join(resources, 'python', 'Lib', 'venv', '__main__.py'),
     'Python ensurepip': join(resources, 'python', 'Lib', 'ensurepip', '__main__.py'),
     'installed runtime acceptance': join(resources, 'runtime-checks', 'accept-installed-runtime.mjs'),
+    'model job repair acceptance': join(resources, 'runtime-checks', 'accept-model-job-repair.mjs'),
     'installed Python verifier': join(resources, 'runtime-checks', 'verify-windows-runtime.mjs'),
     'Windows isolation preflight': join(resources, 'runtime-checks', 'probe-windows-plugin-isolation.mjs'),
     'DSH CLI': join(unpacked, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),

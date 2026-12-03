@@ -1,5 +1,13 @@
 # Windows 安装包构建与验收
 
+## 2026-11-24 DSH 驱动版 0.1.2
+
+安装包为 `release-cross/2026-11-24-agent-driven/Thermal-Agent-0.1.2-Windows-x64.exe`，323,649,965 字节。SHA256：`c7f57271a57910f7cb5b07ffa7aa87726835f052256300b06f199cb87beadefc`。同目录保存校验文件、构建证据和解包目录，保留已有版本产物。
+
+包含 117 项 App 操作目录、持久化 Agent 命令与任务事件续跑、任务模型替换、DSH 模型切换、参数方案，以及运行时版本变化后的 CAD 重新导入和热配置迁移。构建包含当前未提交的工作区改动。TypeScript/Web 构建通过；Node 测试 369 项通过、2 项跳过，Icepak Python 测试 72 项、报告测试 2 项通过，DSH 工具流程冒烟测试通过（工程执行使用测试替身）。125 个包内应用文件与本次构建一致。
+
+使用 macOS ARM64 交叉构建 Windows x64，Electron 38.8.6；固定 `toolsets.nsis: '1.2.1'`，使用原生 ARM64 NSIS 3.12 编译器，避免旧编译器的 CPU 架构错误。应用和安装器未进行发布者签名。Windows 安装、包内 Node/Python 执行及真实 AEDT/Icepak 求解尚待 Windows 实机验收。
+
 ## 2026-10-19 第二轮自适应试包
 
 最新输出目录为 `release-cross/adaptive-repair-20261019-r2/`。包含首次启动故障、业务兼容性错误的模型修复入口，以及 `resources/runtime-checks/` 内的安装后运行时验收工具和 Windows 隔离预检工具。使用方法见 [手动验收清单](WINDOWS_ADAPTIVE_REPAIR_ACCEPTANCE.md)，提交、大小和 SHA256 以目录中的构建证据为准。`afterPack` 现在还检查这些工具、venv/ensurepip 模块及离线 pip wheel 入包；实际 Windows 执行仍由安装后工具检验。
