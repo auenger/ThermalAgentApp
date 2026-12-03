@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CAD viewer M0 evaluation</title>
+<link rel="stylesheet" href="/candidate.css">
+<style>body{margin:20px;font-family:system-ui;background:#f5f7f9;color:#18252b}button,select{padding:8px;margin-right:8px}#viewer{margin-top:16px;width:1000px;height:560px;background:white}pre{white-space:pre-wrap;font-size:12px}h1{font-size:20px}</style>
+<script type="importmap">{"imports":{"three":"/three.js"}}</script>
+<h1>CAD viewer M0 — isolated local prototype</h1>
+<select id="sample" aria-label="STEP sample"></select>
+<button id="native">Render existing Three.js substrate</button><button id="candidate">Render three-cad-viewer</button>
+<button id="dispose">Dispose viewer</button>
+<div id="viewer"></div><pre id="result">Loading samples…</pre>
+<script type="module">
+import * as THREE from '/three.js';
+import { OrbitControls } from '/orbit.js';
+import { Viewer, Display, gpuTracker } from '/candidate.js';
+const data = await (await fetch('/samples.json')).json();
+const host=document.querySelector('#viewer'), output=document.querySelector('#result');
+for(let i=0;i<data.samples.length;i++){const o=document.createElement('option');o.value=i;o.textContent=data.samples[i].name;document.querySelector('#sample').append(o)}
+let cleanup=()=>{}, active=null;
+const logs=[];
+function renderNative(sample){
+ const scene=new THREE.Scene(), renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(1000,560);renderer.setClearColor(0xf1f4f7);host.append(renderer.domElement);
+ const camera=new THREE.PerspectiveCamera(40,1000/560,.01,10000);camera.up.set(0,0,1);const controls=new OrbitControls(camera,renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x777777,2.5)); const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(1,-2,3);scene.add(light);
+ const objects=sample.scene.meshes.map((m,i)=>{const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(m.attributes.position.array,3));geo.setIndex(m.index.array);geo.computeVertexNormals();const obj=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:i%2?0x8b9da8:0xb8a275,side:THREE.DoubleSide}));scene.add(obj);return obj});
+ const box=new THREE.Box3().setFromObject(scene), center=box.getCenter(new THREE.Vector3()), size=box.getSize(new THREE.Vector3()).length();controls.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(1,-1.4,1).normalize().multiplyScalar(size*1.8));camera.lookAt(center);
+ const draw=()=>renderer.render(scene,camera); controls.addEventListener('change',draw);draw();
+ cleanup=()=>{controls.dispose();objects.forEach(o=>{o.geometry.dispose();o.material.dispose()});renderer.dispose();renderer.forceContextLoss();host.replaceChildren()};
+ return { meshCount:objects.length,bounds:[...box.min.toArray(),...box.max.toArray()],renderedTriangles:renderer.info.render.triangles, note:'Existing renderer substrate, not the React workbench' };
+}
+function shapesOf(sample,stable=true){
+ const ids=[],meshes=sample.scene.meshes;
+ const safe=name=>name.replace(/[^A-Za-z0-9_ -]/g,'_');
+ function node(n,path,name){const id=path;const parts=(n.meshes??[]).map((idx,i)=>{const m=meshes[idx],name=stable?safe(m.name||'Part')+'__'+idx:m.name||'Part',partId=stable?id+'/'+name:id+'/mesh-'+i;ids.push(partId);return {id:partId,name,type:'shapes',subtype:'solid',color:'#9bafbc',state:[1,3],shape:{vertices:m.attributes.position.array,normals:m.attributes.normal?.array??[],triangles:m.index.array,triangles_per_face:(m.brep_faces??[{first:0,last:m.index.array.length/3-1}]).map(f=>f.last-f.first+1),edges:[],segments_per_edge:[]}}});
+ (n.children??[]).forEach((c,i)=>{const childName=stable?safe(c.name||'Assembly')+'__'+i:c.name||'Assembly';parts.push(node(c,stable?id+'/'+childName:id+'/node-'+i,childName))});return {version:2,id,name,parts};}
+ return {shapes:node(sample.scene.root,stable?'/Assembly':'/model','Assembly'),ids};
+}
+async function renderCandidate(sample,stable){
+ const {shapes,ids}=shapesOf(sample,stable), notifications=[];
+ const displayOptions={cadWidth:760,height:520,treeWidth:240,theme:'light',pinning:false};
+ const display=new Display(host,displayOptions), viewer=new Viewer(display,displayOptions,c=>notifications.push(c));
+ viewer.render(shapes,{ambientIntensity:1,directIntensity:1,metalness:.3,roughness:.65,defaultOpacity:.5},{up:'Z'});
+ active=viewer;
+ cleanup=()=>{viewer.dispose();host.replaceChildren()};
+ return {meshCount:ids.length,ids,states:viewer.getStates(),notifications,gpuResources:gpuTracker.summary,adapter:stable?'unique names aligned with paths':'naive names preserved', note:'OCCT triangles and face groups adapted; no native B-rep edge curves supplied'};
+}
+async function run(engine,index,stable=true){
+ cleanup();active=null;const sample=data.samples[index];const before=performance.memory?.usedJSHeapSize??null,start=performance.now();
+ document.querySelector('#sample').value=index;
+ try {const result=engine==='native'?renderNative(sample):await renderCandidate(sample,stable);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+ const record={engine,sample:sample.name,sha256:sample.sha256,initializationMs:performance.now()-start,jsHeapBefore:before,jsHeapAfter:performance.memory?.usedJSHeapSize??null,canvasCount:host.querySelectorAll('canvas').length,...result};logs.push(record);output.textContent=JSON.stringify(record,null,2);return record;
+ }catch(e){const record={engine,sample:sample.name,error:String(e),stack:e.stack};logs.push(record);output.textContent=JSON.stringify(record,null,2);return record}
+}
+window.evaluation={run,logs,data,dispose(){cleanup();active=null;return {canvasCount:host.querySelectorAll('canvas').length,gpuResources:gpuTracker.summary}}, tools(){if(!active)return null;active.setTransparent(true);active.setExplode(true);active.setExplode(false);active.setClipSlider(0,0);return {transparent:active.getTransparent(),explodeToggled:true,clipSlider:active.getClipSlider(0)}}};
+window.evaluation.visibility=()=>{const before=structuredClone(active.getStates()),ids=Object.keys(before),target=ids.at(-1);active.setState(target,[0,0]);const hidden=structuredClone(active.getStates());active.setState(target,before[target]);return {target,before,hidden,restored:active.getStates()}};
+document.querySelector('#native').onclick=()=>run('native',Number(document.querySelector('#sample').value));
+document.querySelector('#candidate').onclick=()=>run('candidate',Number(document.querySelector('#sample').value));
+document.querySelector('#dispose').onclick=()=>output.textContent=JSON.stringify(window.evaluation.dispose(),null,2);
+output.textContent=JSON.stringify(data.metadata,null,2);
+</script>

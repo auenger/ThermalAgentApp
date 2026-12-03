@@ -1,3 +1,4 @@
+import * as ActionIcons from '@fluentui/react-icons'
 import { useEffect, useState } from 'react'
 import { Button } from '@fluentui/react-components'
 
@@ -46,14 +47,14 @@ export function TaskModelFiles({ taskId }: { taskId: string }) {
   return <section className="task-detail-section" id="task-model-files">
     <h2>模型文件</h2>
     {listing?.workspacePath && <><p className="model-file-path">任务目录：{listing.workspacePath}</p><div className="model-file-actions">
-      {window.thermalDesktop?.locateTaskModel && <Button disabled={busy} onClick={() => void locate()}>打开任务目录</Button>}
-      <Button disabled={busy} onClick={() => void locate(undefined, true)}>复制目录路径</Button>
+      {window.thermalDesktop?.locateTaskModel && <Button icon={<ActionIcons.ChevronRight20Regular />} disabled={busy} onClick={() => void locate()}>打开任务目录</Button>}
+      <Button icon={<ActionIcons.ChevronRight20Regular />} disabled={busy} onClick={() => void locate(undefined, true)}>复制目录路径</Button>
     </div></>}
     <div className="task-detail-list">{listing?.files.map(file => <div key={file.sha256}>
       <strong>{file.name}</strong><span>{file.labels.join(' · ')} · {(file.sizeBytes / 1024 / 1024).toFixed(2)} MB</span>
-      <div className="model-file-actions"><Button as="a" href={file.downloadUrl} download>下载文件</Button>
-        {window.thermalDesktop?.locateTaskModel && <Button disabled={busy} onClick={() => void locate(file.sha256)}>在文件夹中显示</Button>}
-        {file.path && <Button disabled={busy} onClick={() => void locate(file.sha256, true)}>复制文件路径</Button>}
+      <div className="model-file-actions"><Button icon={<ActionIcons.ArrowDownload20Regular />} as="a" href={file.downloadUrl} download>下载文件</Button>
+        {window.thermalDesktop?.locateTaskModel && <Button icon={<ActionIcons.ChevronRight20Regular />} disabled={busy} onClick={() => void locate(file.sha256)}>在文件夹中显示</Button>}
+        {file.path && <Button icon={<ActionIcons.ChevronRight20Regular />} disabled={busy} onClick={() => void locate(file.sha256, true)}>复制文件路径</Button>}
       </div>
     </div>)}</div>
     {!listing && !error && <p>正在读取模型文件…</p>}

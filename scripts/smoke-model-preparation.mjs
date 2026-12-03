@@ -1,126 +1,181 @@
-// Uses an isolated Core and clearly labelled test-double solver. Run after pnpm build.
+// One everyday CAD workflow, with real STEP/WASM and a clearly labelled solver double.
+// Run after pnpm build. Reuses an existing ego-browser task space/page; does not launch a browser.
+// EGO_TASK_SPACE=14 EGO_PAGE=p1 node scripts/smoke-model-preparation.mjs
 import assert from 'node:assert/strict'
-import { mkdir, readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import { modelApp } from '../tests/fixtures/model-preparation-app.mjs'
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
-const fixture = await modelApp()
-const browser = await chromium.launch({ headless: true })
-const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } })
-page.setDefaultTimeout(15000)
-const output = resolve('.thermal-agent/screenshots/cad')
-await mkdir(output, { recursive: true })
-const errors = []
-page.on('pageerror', error => errors.push(error.message))
-try {
-  await page.goto(fixture.base)
-  await page.getByRole('button', { name: fixture.task.title, exact: true }).first().click()
-  const modelFiles = page.locator('#task-model-files')
-  await modelFiles.getByText('sample.step', { exact: true }).waitFor()
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: fixture.base })
-  await modelFiles.getByRole('button', { name: '复制文件路径' }).click()
-  await modelFiles.getByRole('status').getByText('文件路径已复制').waitFor()
-  const copiedPath = await page.evaluate(() => navigator.clipboard.readText())
-  assert.equal(await readFile(copiedPath, 'utf8'), 'STEP TEST DOUBLE')
-  const sourceDownload = page.waitForEvent('download')
-  await modelFiles.getByRole('link', { name: '下载文件' }).click()
-  assert.equal((await sourceDownload).suggestedFilename(), 'sample.step')
-  const workspace = page.locator('#cad-workspace')
-  await workspace.getByRole('button', { name: '导入 CAD / 重新导入' }).click()
-  await workspace.getByRole('button', { name: '配置此导入版本' }).waitFor({ timeout: 15000 })
-  await workspace.getByRole('button', { name: '配置此导入版本' }).click()
-  const selectedPanel = workspace.getByRole('complementary', { name: '选中对象上下文' })
-  await workspace.getByRole('button', { name: '选择实体 CPU', exact: true }).click()
-  await selectedPanel.getByText('CPU', { exact: true }).waitFor()
-  assert.equal(await workspace.getByRole('button', { name: '选择实体 CPU', exact: true }).getAttribute('aria-pressed'), 'true')
-  const selectionDownload = page.waitForEvent('download')
-  await selectedPanel.getByRole('button', { name: '导出选中对象上下文' }).click()
-  const selectedContext = JSON.parse(await readFile(await (await selectionDownload).path(), 'utf8'))
-  const imported = (await fixture.request('/model-preparations')).body.inspections[0]
-  assert.equal(selectedContext.taskId, fixture.task.id)
-  assert.equal(selectedContext.inspectionId, imported.id)
-  assert.equal(selectedContext.catalogSha256, imported.catalogSha256)
-  assert.equal(selectedContext.sourceSha256, imported.sourceSha256)
-  assert.equal(selectedContext.objectKey, imported.catalog.objects[0].key)
-  assert.equal(selectedContext.configurationState, 'EDITABLE_DRAFT')
-  assert.equal(selectedContext.evidenceKind, 'TEST_DOUBLE')
-  // A new import with identical names must not retain the old object's identity.
-  await workspace.getByRole('button', { name: '导入 CAD / 重新导入' }).click()
-  await page.waitForFunction(() => [...document.querySelectorAll('#cad-workspace button')].filter(b => b.textContent === '配置此导入版本').length === 2)
-  await workspace.getByRole('button', { name: '配置此导入版本' }).last().click()
-  await selectedPanel.getByText('尚未选择实体。', { exact: true }).waitFor()
-  assert.equal(await selectedPanel.getByRole('button', { name: '导出选中对象上下文' }).count(), 0)
-  await workspace.getByRole('button', { name: '选择实体 Sink', exact: true }).click()
-  await workspace.getByLabel('搜索实体名称').fill('CPU')
-  await selectedPanel.getByRole('button', { name: '定位配置行' }).click()
-  assert.equal(await workspace.getByLabel('搜索实体名称').inputValue(), '')
-  assert.equal(await workspace.locator('#cad-selected-object').count(), 1)
-  await selectedPanel.getByRole('button', { name: '清除选择' }).click()
-  await workspace.getByRole('button', { name: '选择实体 CPU', exact: true }).click()
-  await workspace.getByLabel('CPU 角色', { exact: true }).selectOption('HEAT_SOURCE')
-  await workspace.getByLabel('Sink 角色', { exact: true }).selectOption('HEATSINK')
-  await workspace.getByLabel('CPU 材料', { exact: true }).selectOption('silicon')
-  await workspace.getByLabel('Sink 材料', { exact: true }).selectOption('aluminum')
-  await workspace.getByLabel('CPU 功率 W', { exact: true }).fill('10')
-  await workspace.getByLabel('CPU 中心监测', { exact: true }).check()
-  await workspace.getByLabel('Sink 中心监测', { exact: true }).check()
-  for (const name of ['CPU', 'Sink']) {
-    const row = workspace.getByRole('row').filter({ has: page.getByLabel(`${name} 角色`, { exact: true }) })
-    await row.getByLabel('已核对材料').check()
-    if (name === 'CPU') await row.getByLabel('已核对功率').check()
+import { spawn } from 'node:child_process'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const entry = new URL(import.meta.url)
+if (entry.searchParams.get('ego') !== '1') {
+  const space = Number(process.env.EGO_TASK_SPACE)
+  assert.ok(Number.isInteger(space) && space > 0, '指定已有任务空间，例如 EGO_TASK_SPACE=14 EGO_PAGE=p1 node scripts/smoke-model-preparation.mjs；不会自动创建或选择其他任务空间。')
+  const target = pathToFileURL(fileURLToPath(import.meta.url))
+  target.searchParams.set('ego', '1')
+  target.searchParams.set('space', String(space))
+  target.searchParams.set('page', process.env.EGO_PAGE ?? 'p1')
+  const child = spawn('ego-browser', ['nodejs'], { stdio: ['pipe', 'inherit', 'inherit'] })
+  child.stdin.end(`process.chdir(${JSON.stringify(repoRoot)}); await import(${JSON.stringify(target.href)});\n`)
+  process.exitCode = await new Promise((done, reject) => { child.once('error', reject); child.once('exit', code => done(code ?? 1)) })
+} else {
+  await runCadWorkflow()
+}
+
+async function runCadWorkflow() {
+  // ego's Node runner starts outside the repository, so resolve fixture assets explicitly.
+  process.chdir(repoRoot)
+  const { modelApp } = await import('../tests/fixtures/model-preparation-app.mjs')
+  const task = await taskSpace(Number(entry.searchParams.get('space')))
+  const page = task.page(entry.searchParams.get('page'))
+  const output = resolve(repoRoot, '.thermal-agent/screenshots/cad-visual-workflow')
+  await mkdir(output, { recursive: true })
+  const fixture = await modelApp(undefined, { realCad: true })
+  const draftKey = `thermal-model-spec:${fixture.task.id}`
+  const css = value => `loc=css:${value}`
+  const button = (name, scope = '#cad-workspace') => css(`${scope} button:text-is(${JSON.stringify(name)})`.trim())
+  const waitButton = async (name, scope = '#cad-workspace') => {
+    await page.waitForFunction(({ name, scope }) => [...document.querySelectorAll(`${scope} button`.trim())].some(b => b.textContent.trim() === name && !b.disabled), { name, scope }, { timeout: 45000 })
   }
-  for (const checkbox of await workspace.getByLabel('已核对此值', { exact: true }).all()) await checkbox.check()
-  await workspace.getByLabel('已核对安装方向').check()
-  await workspace.getByLabel('已核对单位和实际尺寸').check()
-  await workspace.getByLabel(/已核对接触与间隙/).check()
-  await workspace.getByLabel('接触与间隙说明').fill('CPU 与散热器直接接触，保留全部间隙，无导热垫。')
-  await workspace.getByLabel('建模依据 / 说明').fill('流程测试，校验 CAD 到 Baseline 输入的配置与产物关联。')
-  await workspace.getByLabel('记录人', { exact: true }).fill('测试工程师')
-  await selectedPanel.getByText(/功率：10 W/).waitFor()
-  const updatedDownload = page.waitForEvent('download')
-  await selectedPanel.getByRole('button', { name: '导出选中对象上下文' }).click()
-  const updatedContext = JSON.parse(await readFile(await (await updatedDownload).path(), 'utf8'))
-  assert.notEqual(updatedContext.inspectionId, selectedContext.inspectionId)
-  assert.equal(updatedContext.configuration.powerW.value, 10)
-  assert.equal(updatedContext.configuration.material.value, 'silicon')
-  await page.screenshot({ path: `${output}/01-configuration.png`, fullPage: true })
-  await page.setViewportSize({ width: 375, height: 812 })
-  assert.equal(await modelFiles.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, 'model files must fit a narrow viewport')
-  await selectedPanel.scrollIntoViewIfNeeded()
-  assert.equal(await workspace.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, 'selection context must fit a narrow viewport')
-  await page.screenshot({ path: `${output}/01b-object-selection-narrow.png` })
-  await page.setViewportSize({ width: 1440, height: 1080 })
-  await page.reload()
-  if (!await workspace.isVisible()) await page.getByRole('button', { name: fixture.task.title, exact: true }).first().click()
-  await workspace.getByLabel('CPU 功率 W', { exact: true }).waitFor()
-  assert.equal(await workspace.getByLabel('CPU 功率 W', { exact: true }).inputValue(), '10')
-  await workspace.getByRole('button', { name: '生成基础热模型' }).click()
-  await workspace.getByRole('button', { name: '验证工程 / 重试验证' }).waitFor({ timeout: 15000 })
-  await workspace.getByRole('button', { name: '验证工程 / 重试验证' }).click()
-  await workspace.getByRole('button', { name: '选为 Baseline 输入' }).waitFor({ timeout: 15000 })
-  const downloadEvent = page.waitForEvent('download')
-  await workspace.getByRole('link', { name: '下载生成工程', exact: true }).click()
-  assert.equal((await downloadEvent).suggestedFilename(), 'ThermalModel.aedt')
-  await page.screenshot({ path: `${output}/02-verified.png`, fullPage: true })
-  await page.setViewportSize({ width: 375, height: 812 })
-  assert.equal(await workspace.evaluate(el => el.scrollWidth > el.clientWidth + 1), false, 'workspace must fit a narrow viewport')
-  await page.screenshot({ path: `${output}/03-narrow.png`, fullPage: true })
-  await page.setViewportSize({ width: 1440, height: 1080 })
-  await workspace.getByRole('button', { name: '选为 Baseline 输入' }).click()
-  await page.getByRole('button', { name: '确认需求', exact: true }).click()
-  await page.getByRole('button', { name: '本机 Baseline', exact: true }).click()
-  await page.getByRole('button', { name: '接受结果', exact: true }).waitFor({ timeout: 15000 })
-  await modelFiles.getByText(/求解工程/).waitFor()
-  const resultDownload = page.waitForEvent('download')
-  await page.getByRole('link', { name: /^SOLVER_RESULT ·/ }).click()
-  assert.match((await resultDownload).suggestedFilename(), /-result\.json$/u)
-  await page.screenshot({ path: `${output}/04-baseline.png`, fullPage: true })
-  assert.deepEqual(errors, [])
-  console.log(JSON.stringify({ success: true, evidenceKind: 'TEST_DOUBLE', screenshots: output,
-    covered: ['model file recovery and path copy', 'source model download', 'solved model file listing', 'version-bound object selection', 'context export', 'stale selection rejected', 'filtered row location', 'draft context updates', 'import', 'object mapping', 'source confirmation', 'local draft recovery', 'prepare', 'validate', 'download', 'narrow viewport', 'activate', 'baseline without Agent', 'baseline evidence download'] }))
-} catch (error) {
-  await page.screenshot({ path: `${output}/failure.png`, fullPage: true })
-  console.error((await workspaceText(page)).slice(-9000))
-  throw error
-} finally { await browser.close(); await fixture.close() }
-async function workspaceText(page) { return page.locator('#cad-workspace').innerText() }
+  const clickButton = async (name, scope) => {
+    await waitButton(name, scope)
+    try { await page.click(button(name, scope), { timeout: 15000 }) }
+    catch (error) {
+      if (!String(error.message).includes('not visible in the viewport')) throw new Error(`点击“${name}”失败：${error.message}`, { cause: error })
+      // Native wheel auto-scroll may land on the CAD canvas and zoom instead of scrolling
+      // the page. Only after this observed visibility failure, scroll the same DOM button
+      // into view, then perform the normal browser click (never invoke its handler directly).
+      await page.evaluate(({ name, scope }) => {
+        const matches = [...document.querySelectorAll(`${scope} button`.trim())].filter(b => b.textContent.trim() === name)
+        if (matches.length !== 1 || matches[0].disabled) throw new Error(`Cannot resolve enabled button: ${name}`)
+        matches[0].scrollIntoView({ block: 'center', behavior: 'instant' })
+      }, { name, scope: scope ?? '#cad-workspace' })
+      try { await page.click(button(name, scope), { timeout: 15000 }) }
+      catch (retryError) { throw new Error(`点击“${name}”失败（可见性滚动回退后）：${retryError.message}`, { cause: retryError }) }
+    }
+  }
+  const input = label => css(`[aria-label=${JSON.stringify(label)}]`)
+  const value = selector => page.evaluate(s => document.querySelector(s)?.value, selector)
+  const draft = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null')?.spec, draftKey)
+  const checkpoint = async name => {
+    await writeFile(resolve(output, `${name}.txt`), String(await page.snapshot({ scope: 'full_page' })))
+    console.log(`CAD smoke: ${name}`)
+  }
+  try {
+    await page.goto(fixture.base)
+    await checkpoint('00-task-list')
+    await clickButton(fixture.task.title, '')
+    await page.waitForSelector(css('#cad-workspace canvas'), { state: 'visible', timeout: 60000 })
+    assert.equal(fixture.controls.calls.length, 0, 'CAD preview must not start Icepak')
+    await checkpoint('01-step-preview')
+
+    await clickButton('导入 CAD / 重新导入')
+    await clickButton('配置此导入版本')
+    await page.waitForSelector(css('#cad-workspace .cad-properties'), { state: 'visible' })
+    await page.waitForSelector(css('#cad-workspace canvas'), { state: 'visible', timeout: 60000 })
+    await checkpoint('02-configure-import')
+    const imported = (await fixture.request('/model-preparations')).body.inspections[0]
+    assert.equal(imported.environment.evidenceKind, 'TEST_DOUBLE')
+    await page.click(css('#cad-workspace details summary:text-is("CAD 装配树")'))
+    for (const [meshName, objectName] of [['CPU', 'CPU'], ['HeatSink', 'Sink']]) {
+      await page.click(css(`#cad-workspace .cad-assembly-tree button:has-text(${JSON.stringify(meshName)})`))
+      await page.selectOption(input('显示部件对应实体'), imported.catalog.objects.find(o => o.name === objectName).key)
+      await clickButton('确认对应并配置')
+    }
+
+    for (const [name, role, material] of [['CPU', 'HEAT_SOURCE', 'silicon'], ['Sink', 'HEATSINK', 'aluminum']]) {
+      await page.click(input(`选择实体 ${name}`))
+      await page.selectOption(input(`${name} 角色`), role)
+      await page.selectOption(input(`${name} 材料`), material)
+      if (name === 'CPU') await page.fill(input('CPU 功率 W'), '10')
+      const checked = await page.evaluate(label => document.querySelector(`[aria-label="${label}"]`).checked, `${name} 中心监测`)
+      if (!checked) await page.click(input(`${name} 中心监测`))
+      await clickButton('确认此部件配置')
+    }
+
+    // One small batch edit and undo, including the formerly stuck role/power sequence.
+    await page.click(input('选择实体 CPU'))
+    await page.click(css('#cad-workspace .cad-list-options input[type=checkbox] >> nth=0'))
+    await page.click(input('选择实体 Sink'))
+    const propertySelect = index => css(`#cad-workspace .cad-properties select >> nth=${index}`)
+    await page.selectOption(propertySelect(0), 'HEAT_SOURCE')
+    await page.fill(css('#cad-workspace .cad-properties input[type=number]'), '2')
+    await page.selectOption(propertySelect(0), 'SOLID')
+    assert.equal(await value('#cad-workspace .cad-properties input[type=number]'), '')
+    await clickButton('应用到 2 个部件')
+    assert.equal((await draft()).objects.every(o => o.role === 'SOLID' && o.powerW.value === 0), true)
+    await clickButton('撤销')
+    assert.equal((await draft()).objects.find(o => o.role === 'HEAT_SOURCE').powerW.value, 10)
+    await page.selectOption(propertySelect(1), 'copper')
+    await clickButton('应用到 2 个部件')
+    assert.equal((await draft()).objects.every(o => o.material.value === 'copper' && !o.material.confirmed), true, 'batch changes must remain unconfirmed')
+    await clickButton('撤销')
+    assert.deepEqual((await draft()).objects.map(o => o.material.value), ['silicon', 'aluminum'])
+    await page.click(css('#cad-workspace .cad-list-options input[type=checkbox] >> nth=0'))
+    await page.click(input('选择实体 CPU'))
+    await checkpoint('03-single-and-batch')
+    await page.screenshot({ path: resolve(output, '03-single-and-batch.png') })
+
+    await clickButton('环境与求解设置')
+    await page.click(css('#cad-conditions .cad-advanced-settings summary'))
+    await page.fill(css('#cad-field-author'), '流程测试工程师')
+    await page.fill(css('#cad-field-contactNotes'), 'CPU 与散热器直接接触，保留几何间隙，无导热垫。')
+    await page.fill(css('#cad-field-reason'), '可视化工作台日常流程验证；求解器为 TEST_DOUBLE。')
+    const checks = await page.evaluate(() => [...document.querySelectorAll('#cad-conditions input[type=checkbox]')].map((el, index) => ({ index, checked: el.checked })))
+    for (const check of checks) if (!check.checked) await page.click(css(`#cad-conditions input[type=checkbox] >> nth=${check.index}`))
+    await clickButton('保存配置草稿')
+    await page.waitForFunction(() => document.querySelector('#cad-workspace')?.textContent.includes('配置草稿已保存到本机。'), undefined, { timeout: 15000 })
+    const saved = (await fixture.request('/model-preparations')).body.draft
+    assert.equal(saved.spec.objects[0].powerW.value, 10)
+    assert.equal(saved.spec.objects.every(o => o.material.confirmed), true)
+    const visual = (await fixture.request(`/cad-visual-state?inspectionId=${encodeURIComponent(imported.id)}`)).body.state
+    assert.equal(visual.bindings.length, 2, 'both confirmed display mappings must persist')
+
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('#cad-workspace') || [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'CAD 基础案例'), undefined, { timeout: 15000 })
+    if (!await page.evaluate(() => !!document.querySelector('#cad-workspace'))) await clickButton(fixture.task.title, '')
+    await page.waitForSelector(input('选择实体 CPU'), { state: 'visible', timeout: 15000 })
+    await page.click(input('选择实体 CPU'))
+    assert.equal(await value('[aria-label="CPU 功率 W"]'), '10')
+    assert.equal(await value('[aria-label="CPU 材料"]'), 'silicon')
+    await checkpoint('04-saved-and-reloaded')
+
+    await clickButton('生成基础热模型')
+    await clickButton('验证工程 / 重试验证')
+    await waitButton('选为 Baseline 输入')
+    const prepared = (await fixture.request('/model-preparations')).body.preparations[0]
+    assert.equal(prepared.status, 'VERIFIED')
+    const downloadPromise = page.waitForEvent('download', { timeout: 30000 })
+    await page.click(css('#cad-workspace a:text-is("下载生成工程")'))
+    const download = await downloadPromise
+    assert.equal(download.suggestedFilename(), 'ThermalModel.aedt')
+    await download.saveAs(resolve(output, 'ThermalModel.TEST_DOUBLE.aedt'))
+    assert.equal(JSON.parse(await readFile(resolve(output, 'ThermalModel.TEST_DOUBLE.aedt'), 'utf8')).generated, true)
+    await checkpoint('05-prepared-and-verified')
+    await page.screenshot({ path: resolve(output, '05-prepared-and-verified.png') })
+    await clickButton('选为 Baseline 输入')
+    await clickButton('确认需求', '')
+    await clickButton('本机 Baseline', '')
+    await waitButton('接受结果', '')
+    assert.deepEqual(fixture.controls.calls.map(c => c.method), ['inspect', 'prepare', 'validate', 'solve'])
+    await checkpoint('06-baseline')
+    await page.screenshot({ path: resolve(output, '06-baseline.png') })
+    const report = { success: true, evidenceKind: 'TEST_DOUBLE', realStep: true, realWasm: true,
+      taskSpace: task.spaceId, page: page.label, screenshots: output,
+      covered: ['preview before solver import', 'explicit display mapping', 'single-part role/material/power/monitor confirmation', 'batch role change clears inapplicable power', 'batch material and undo', 'global condition confirmation', 'save and refresh', 'persisted visual mappings', 'prepare', 'validate', 'generated project download', 'activate', 'baseline'],
+      excluded: ['real Windows/Icepak execution', 'boundary/load/performance suites'], calls: fixture.controls.calls.map(c => c.method) }
+    await writeFile(resolve(output, 'result.json'), JSON.stringify(report, null, 2) + '\n')
+    console.log(JSON.stringify(report))
+  } catch (error) {
+    await writeFile(resolve(output, 'failure.json'), JSON.stringify({ success: false, evidenceKind: 'TEST_DOUBLE', error: error.message, stack: error.stack }, null, 2) + '\n')
+    await page.screenshot({ path: resolve(output, 'failure.png') }).catch(() => {})
+    await writeFile(resolve(output, 'failure.txt'), String(await page.snapshot({ scope: 'full_page' })).slice(-20000)).catch(() => {})
+    throw error
+  } finally {
+    // The parent uses p2 in the same task space. Never close/finish that space here.
+    // Release browser event/poll connections before Core.close waits for active requests.
+    await page.goto('about:blank').catch(() => {})
+    await fixture.close()
+  }
+}

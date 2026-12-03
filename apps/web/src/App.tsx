@@ -1,10 +1,14 @@
+import { RunResults } from './RunResults'
+import { EngineeringEvidence, FanEvidence } from './EngineeringEvidence'
+import { FileUpload } from './FileUpload'
+import * as ActionIcons from '@fluentui/react-icons'
 import { DshRuntimeSettings } from './DshRuntimeSettings'
 import { DynamicScriptWorkspace } from './DynamicScriptWorkspace'
 import { PluginSettings } from './PluginSettings'
 import { ParameterWorkspace } from './ParameterWorkspace'
 import { ModelPreparationWorkspace } from './ModelPreparationWorkspace'
 import { TaskModelFiles } from './TaskModelFiles'
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import {
   Badge,
   Button,
@@ -158,7 +162,7 @@ const useStyles = makeStyles({
   summaryGrid: { display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: '14px', marginBottom: '14px', '@media (max-width: 900px)': { gridTemplateColumns: '1fr' } },
   panel: {
     backgroundColor: tokens.colorNeutralBackground1, border: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: '9px', ...shorthands.padding('18px'), boxShadow: '0 1px 2px rgba(36,40,42,.035)',
+    borderRadius: '9px', ...shorthands.padding('18px'), boxShadow: 'none',
   },
   panelTitle: { display: 'flex', alignItems: 'center', gap: '8px', margin: 0, fontSize: '14px', fontWeight: 650 },
   metric: { marginTop: '18px', fontSize: '34px', fontWeight: 700, letterSpacing: '-0.04em' },
@@ -170,7 +174,7 @@ const useStyles = makeStyles({
   tableHead: { textAlign: 'left', color: tokens.colorNeutralForeground3, fontSize: '12px', fontWeight: 500 },
   tableCell: { ...shorthands.padding('12px', '8px'), borderBottom: `1px solid ${tokens.colorNeutralStroke3}` },
   empty: { display: 'grid', placeItems: 'center', minHeight: '220px', color: tokens.colorNeutralForeground3, textAlign: 'center' },
-  form: { display: 'grid', gap: '22px', marginTop: '20px' },
+  form: { display: 'grid', gap: '16px', marginTop: '16px' },
   error: { color: tokens.colorPaletteRedForeground1, fontSize: '13px', marginTop: '12px' },
   placeholder: { color: tokens.colorNeutralForeground3, lineHeight: 1.6 },
   settingsGrid: { display: 'grid', gridTemplateColumns: 'minmax(320px, 0.8fr) minmax(0, 1.2fr)', gap: '16px', '@media (max-width: 900px)': { gridTemplateColumns: '1fr' } },
@@ -229,7 +233,7 @@ export function App() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [createDraftId, setCreateDraftId] = useState<string | null>(null)
 
-  useEffect(() => { void window.thermalDesktop?.setTitleBarTheme(dark).catch(() => undefined) }, [dark])
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.documentElement.style.colorScheme = dark ? 'dark' : 'light'; void window.thermalDesktop?.setTitleBarTheme(dark).catch(() => undefined) }, [dark])
 
   function openTask(taskId: string) { setSelectedTaskId(taskId); setPage('task-detail') }
   function openCreateTask(draftId: string | null = null) { setCreateDraftId(draftId); setPage('task-create') }
@@ -295,18 +299,31 @@ export function App() {
     setLoading(true)
     setError('')
     try {
-      const [tasksResponse, probeResponse, skillsResponse, autoResponse] = await Promise.all([
-        fetch('/api/tasks'), fetch('/api/plugins/icepak/probe'), fetch('/api/skills'),
-        isLanClient ? Promise.resolve(null) : fetch('/api/auto-dispatch'),
+      async function readStatus<T>(path: string, label: string, key: string, apply: (value: T) => void, valid: (value: unknown) => boolean) {
+        try {
+          const response = await fetch(path)
+          const body = await response.json().catch(() => null) as Record<string, unknown> | null
+          if (!response.ok) {
+            const error = body?.error as { code?: string; message?: string } | undefined
+            const detail = [error?.code, error?.message].filter(value => typeof value === 'string').join(' · ')
+            throw new Error(`HTTP ${response.status}${detail ? ` · ${detail}` : ''}`)
+          }
+          const value = body?.[key]
+          if (!valid(value)) throw new Error('返回数据格式不完整')
+          apply(value as T)
+          return null
+        } catch (reason) {
+          return `${label}（${path}）：${reason instanceof Error ? reason.message : '读取失败'}`
+        }
+      }
+      const results = await Promise.all([
+        readStatus<TaskRecord[]>('/api/tasks', '任务列表', 'tasks', setTasks, Array.isArray),
+        readStatus<IcepakEnvironmentProbe>('/api/plugins/icepak/probe', 'Icepak 环境检查', 'probe', setProbe, value => !!value && typeof value === 'object' && !Array.isArray(value)),
+        readStatus<SkillRecord[]>('/api/skills', '技能列表', 'skills', setSkills, Array.isArray),
+        isLanClient ? Promise.resolve(null) : readStatus<AutoDispatchRecord[]>('/api/auto-dispatch', '自动调度状态', 'requests', setAutoDispatches, Array.isArray),
       ])
-      if (!tasksResponse.ok || !probeResponse.ok || !skillsResponse.ok || (autoResponse && !autoResponse.ok)) throw new Error('本地 Core 暂时无法返回完整状态')
-      const tasksBody = await tasksResponse.json() as { tasks: TaskRecord[] }
-      const probeBody = await probeResponse.json() as { probe: IcepakEnvironmentProbe }
-      const skillsBody = await skillsResponse.json() as { skills: SkillRecord[] }
-      setTasks(tasksBody.tasks)
-      setAutoDispatches(autoResponse ? ((await autoResponse.json()) as { requests: AutoDispatchRecord[] }).requests : [])
-      setProbe(probeBody.probe)
-      setSkills(skillsBody.skills)
+      const failures = results.filter((value): value is string => value !== null)
+      if (failures.length) setError(`部分状态读取失败；已保留可用数据。${failures.join('；')}`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '状态读取失败')
     } finally {
@@ -342,8 +359,14 @@ export function App() {
   return (
     <FluentProvider theme={dark ? darkTheme : lightTheme} className={styles.app}>
       <div className={`${styles.shell} ${dark ? 'theme-dark' : 'theme-light'} ${window.thermalDesktop ? 'desktop-shell' : ''} ${window.thermalDesktop?.platform === 'darwin' ? 'desktop-mac' : ''}`}>
+        {window.thermalDesktop && <header className="desktop-titlebar">
+          <div className="desktop-titlebar-brand"><img src="/logo.svg" alt="" width="22" height="22" /><strong>Thermal Agent</strong><span>散热工作台</span></div>
+          <div className="desktop-titlebar-actions">
+            <Button appearance="subtle" size="small" icon={dark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />} title={dark ? '切换浅色外观' : '切换深色外观'} aria-label={dark ? '切换浅色外观' : '切换深色外观'} onClick={() => setDark(value => !value)} />
+            <Button appearance="subtle" size="small" icon={<Settings20Regular />} title="设置" aria-label="设置" onClick={() => setPage('settings')} />
+          </div>
+        </header>}
         <aside className={styles.sidebar}>
-          {window.thermalDesktop?.platform === 'darwin' && <div className="desktop-title-drag" aria-hidden="true" />}
             <div className={`${styles.brand} app-brand`}><span className={styles.brandMark}><img src="/logo.svg" alt="" width="24" height="24" /></span>Thermal Agent</div>
           <nav className={`${styles.nav} shell-nav`} aria-label="主导航">
             <div className="nav-group-label">工作空间</div>
@@ -351,8 +374,8 @@ export function App() {
               <Button className={`${styles.navButton} ${(page === item.page || item.page === 'tasks' && (page === 'task-create' || page === 'task-detail')) ? 'nav-active' : ''}`} appearance="subtle" icon={(page === item.page || item.page === 'tasks' && (page === 'task-create' || page === 'task-detail')) ? item.activeIcon : item.icon} aria-current={page === item.page ? 'page' : undefined} onClick={() => setPage(item.page)}>{item.label}</Button>
               {item.page === 'agent' && !isLanClient && window.thermalDesktop && <>
                 <div className="agent-nav-actions">
-                  <button type="button" title="新建对话" aria-label="新建对话" disabled={dshStatus.phase !== 'ready'} onClick={() => void newSession()}><Add20Regular /></button>
-                  <button type="button" title={historyOpen ? '收起对话记录' : '展开对话记录'} aria-label={historyOpen ? '收起对话记录' : '展开对话记录'} aria-expanded={historyOpen} onClick={() => setHistoryOpen(value => !value)}>{historyOpen ? <ChevronDown16Regular /> : <ChevronRight16Regular />}</button>
+                  <button type="button" title="新建对话" aria-label="新建对话" disabled={dshStatus.phase !== 'ready'} onClick={() => void newSession()}><Add20Regular /><span>新建对话</span></button>
+                  <button type="button" title={historyOpen ? '收起对话记录' : '展开对话记录'} aria-label={historyOpen ? '收起对话记录' : '展开对话记录'} aria-expanded={historyOpen} onClick={() => setHistoryOpen(value => !value)}>{historyOpen ? <ChevronDown16Regular /> : <ChevronRight16Regular />}<span>{historyOpen ? '收起对话记录' : '展开对话记录'}</span></button>
                 </div>
                 {historyOpen && <div className="chat-session-menu" aria-label="对话记录">
                   {dshStatus.phase !== 'ready' ? <div className="chat-session-hint">DSH 就绪后显示对话</div>
@@ -360,10 +383,10 @@ export function App() {
                       : <>{dshSessions.slice(0, historyLimit).map(session => <div key={session.sessionId}>
                         <div className={`chat-session-row ${selectedSession === session.sessionId ? 'selected' : ''}`}>
                         <button className="chat-session-item" type="button" title={session.title} onClick={() => openSession(session.sessionId)}><Chat20Regular /><span>{session.title}</span></button>
-                        <button className="chat-session-archive" type="button" title={`归档 ${session.title}`} aria-label={`归档 ${session.title}`} disabled={archiveBusy} onClick={() => setArchivingSessionId(session.sessionId)}><Archive16Regular /></button>
+                        <button className="chat-session-archive" type="button" title={`归档 ${session.title}`} aria-label={`归档 ${session.title}`} disabled={archiveBusy} onClick={() => setArchivingSessionId(session.sessionId)}><Archive16Regular /><span>归档</span></button>
                         </div>
-                        {archivingSessionId === session.sessionId && <div className="chat-session-confirm"><span>从列表移除？DSH 原始对话仍会保留。</span><div><button type="button" disabled={archiveBusy} onClick={() => setArchivingSessionId('')}>取消</button><button type="button" disabled={archiveBusy} onClick={() => void archiveSession(session.sessionId)}>{archiveBusy ? '归档中…' : '确认归档'}</button></div></div>}
-                      </div>)}{dshSessions.length > historyLimit && <button className="chat-load-more" type="button" onClick={() => setHistoryLimit(value => value + 10)}>加载更多 · 还有 {dshSessions.length - historyLimit} 条</button>}</>}
+                        {archivingSessionId === session.sessionId && <div className="chat-session-confirm"><span>从列表移除？DSH 原始对话仍会保留。</span><div><button type="button" disabled={archiveBusy} onClick={() => setArchivingSessionId('')}><ActionIcons.Dismiss20Regular />取消</button><button type="button" disabled={archiveBusy} onClick={() => void archiveSession(session.sessionId)}><ActionIcons.Archive20Regular />{archiveBusy ? '归档中…' : '确认归档'}</button></div></div>}
+                      </div>)}{dshSessions.length > historyLimit && <button className="chat-load-more" type="button" onClick={() => setHistoryLimit(value => value + 10)}><ActionIcons.ChevronRight20Regular />加载更多 · 还有 {dshSessions.length - historyLimit} 条</button>}</>}
                 </div>}
               </>}
             </div>)}
@@ -374,7 +397,6 @@ export function App() {
           <div className={styles.sidebarFooter}><span className={`status-light ${isLanClient ? 'stopped' : dshStatus.phase}`} /> <strong>{isLanClient ? 'LAN Web' : `DSH ${dshStatus.phase.toUpperCase()}`}</strong><div className="footer-note">{isLanClient ? 'Agent 对话仅在主机 App 开放' : '数据保存在本机 · 局域网默认关闭'}</div></div>
         </aside>
         <main className={styles.main}>
-          {window.thermalDesktop && <div className="desktop-title-drag desktop-main-title" aria-hidden="true"><span>{navItems.find(item => item.page === (page === 'task-create' || page === 'task-detail' ? 'tasks' : page))?.label ?? '工作台'}</span></div>}
           <div className={page === 'agent' ? `${styles.agentContent} ${window.thermalDesktop ? 'desktop-agent-content' : ''}` : styles.content}>
             {page === 'overview' && <Overview styles={styles} tasks={tasks} activeCount={activeTasks.length} completedCount={completedTasks.length} probe={probe} loading={loading} error={error} onOpenTask={openTask} onCreateTask={() => openCreateTask()} />}
             {page === 'agent' && <AgentWorkspace styles={styles} status={dshStatus} action={agentAction} onActionDone={finishAgentAction} onStatusChanged={refreshDsh} />}
@@ -383,15 +405,24 @@ export function App() {
             {page === 'task-detail' && selectedTaskId && <TaskDetail key={selectedTaskId} styles={styles} taskId={selectedTaskId} task={tasks.find(item => item.id === selectedTaskId) ?? null} autoDispatch={autoDispatches.find(item => item.taskId === selectedTaskId)} onBack={() => setPage('tasks')} onEdit={() => openCreateTask(selectedTaskId)} onChanged={refresh} onOpenTask={openTask} />}
             {page === 'skills' && <SkillLibrary styles={styles} skills={skills} onChanged={refresh} />}
             {page === 'nodes' && <NodeWorkspace styles={styles} />}
-            {page === 'settings' && <><div className={styles.intro}><div><h1 className={styles.title}>设置</h1><p className={styles.subtitle}>模型与 Agent 预设由 DSH 管理；网络发布与 Icepak 验证保留在 App 中。</p></div></div><div className={styles.panel} style={{ marginBottom: 14 }}><h2 className={styles.panelTitle}>界面与状态</h2><div className={styles.headerActions}><Badge appearance="outline" color={probe?.status === 'READY' ? 'success' : 'informative'}>{probe ? `Icepak ${probe.status}` : '正在探测'}</Badge><Button icon={<ArrowClockwise20Regular />} onClick={() => void refresh()}>刷新状态</Button><Button icon={dark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />} onClick={() => setDark(value => !value)}>{dark ? '浅色外观' : '深色外观'}</Button></div></div><div className={styles.panel} style={{ marginBottom: 14 }}><h2 className={styles.panelTitle}>App 工作空间</h2><p className={styles.details}>DSH Agent 与 App 使用同一个工作空间；每个任务位于其 tasks 子目录。工作空间由 App 管理，不能在 DSH 中单独修改。</p><code>{dshStatus.workspacePath ?? '正在准备本地工作空间'}</code>{!isLanClient && <p className={styles.details}>本机服务地址：<code>{window.location.origin}</code>（用于本机验收脚本）</p>}</div><div className={styles.panel} style={{ marginBottom: 14 }}><h2 className={styles.panelTitle}><Bot20Regular />DSH 原生设置</h2><p className={styles.details}>当前引擎：{dshStatus.version ?? '版本未知'}{dshStatus.releaseChannel === 'prerelease' ? '（预发布版）' : ''}。模型、API 密钥、Agent 预设与插件保存在本机 DSH Profile。</p><Button disabled={isLanClient || dshStatus.phase !== 'ready' || !window.thermalDesktop} onClick={() => { setPage('agent'); setAgentAction({ kind: 'settings', key: Date.now() }) }}>打开 DSH 设置</Button>{!isLanClient && <DshRuntimeSettings />}</div><LanSettings styles={styles} />{!isLanClient && <PluginSettings />}<IcepakSettings styles={styles} probe={probe} onProbeUpdated={setProbe} check={icepakCheck} onCheckUpdated={setIcepakCheck} autoRun={!icepakAutoCheckStarted} onAutoRunStarted={() => setIcepakAutoCheckStarted(true)} /></>}
+            {page === 'settings' && <><div className={styles.intro}><div><h1 className={styles.title}>设置</h1><p className={styles.subtitle}>模型与 Agent 预设由 DSH 管理；网络发布与 Icepak 验证保留在 App 中。</p></div></div><SectionNavigation label="设置分类" items={[{ id: 'general', label: '通用', description: '外观与本地工作空间', content: <><div className={styles.panel} style={{ marginBottom: 14 }}><h2 className={styles.panelTitle}>界面与状态</h2><div className={styles.headerActions}><Badge appearance="outline" color={probe?.status === 'READY' ? 'success' : 'informative'}>{probe ? `Icepak ${probe.status}` : '正在探测'}</Badge><Button icon={<ArrowClockwise20Regular />} onClick={() => void refresh()}>刷新状态</Button><Button icon={dark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />} onClick={() => setDark(value => !value)}>{dark ? '浅色外观' : '深色外观'}</Button></div></div><div className={styles.panel} style={{ marginBottom: 14 }}><h2 className={styles.panelTitle}>App 工作空间</h2><p className={styles.details}>DSH Agent 与 App 使用同一个工作空间；每个任务位于其 tasks 子目录。工作空间由 App 管理，不能在 DSH 中单独修改。</p><code>{dshStatus.workspacePath ?? '正在准备本地工作空间'}</code>{!isLanClient && <p className={styles.details}>本机服务地址：<code>{window.location.origin}</code>（用于本机验收脚本）</p>}</div></> },{ id: 'agent', label: 'Agent 与模型', description: '引擎配置与运行环境', content: <><div className={styles.panel} style={{ marginBottom: 14 }}><h2 className={styles.panelTitle}><Bot20Regular />DSH 原生设置</h2><p className={styles.details}>当前引擎：{dshStatus.version ?? '版本未知'}{dshStatus.releaseChannel === 'prerelease' ? '（预发布版）' : ''}。模型、API 密钥、Agent 预设与插件保存在本机 DSH Profile。</p><Button icon={<ActionIcons.Settings20Regular />} disabled={isLanClient || dshStatus.phase !== 'ready' || !window.thermalDesktop} onClick={() => { setPage('agent'); setAgentAction({ kind: 'settings', key: Date.now() }) }}>打开 DSH 设置</Button>{!isLanClient && <DshRuntimeSettings />}</div></> },{ id: 'network', label: '局域网', description: '发布与设备连接', content: <><LanSettings styles={styles} /></> },{ id: 'plugins', label: '插件管理', description: '安装、更新与适配', content: <>{!isLanClient && <PluginSettings />}</> },{ id: 'icepak', label: 'Icepak 验证', description: '环境检测与工程检查', content: <><IcepakSettings styles={styles} probe={probe} onProbeUpdated={setProbe} check={icepakCheck} onCheckUpdated={setIcepakCheck} autoRun={!icepakAutoCheckStarted} onAutoRunStarted={() => setIcepakAutoCheckStarted(true)} /></> }]} /></>}
           </div>
         </main>
       </div>
       <nav className={styles.mobileNav} aria-label="移动端导航">
-        {navItems.map(item => <Button key={item.page} appearance={page === item.page ? 'primary' : 'subtle'} icon={page === item.page ? item.activeIcon : item.icon} aria-label={item.label} onClick={() => setPage(item.page)} />)}
+        {navItems.map(item => <Button key={item.page} appearance={page === item.page ? 'primary' : 'subtle'} icon={page === item.page ? item.activeIcon : item.icon} aria-label={item.label} onClick={() => setPage(item.page)} >{item.label}</Button>)}
       </nav>
     </FluentProvider>
   )
+}
+
+
+function SectionNavigation({ label, items }: { label: string; items: Array<{ id: string; label: string; description: string; content: ReactNode }> }) {
+  const [active, setActive] = useState(items[0].id)
+  const [visited, setVisited] = useState([items[0].id])
+  return <div className="section-layout"><nav className="section-navigation" aria-label={label}>
+    {items.map(item => <button key={item.id} type="button" aria-current={active === item.id ? 'page' : undefined} aria-controls={`section-${item.id}`} onClick={() => { setActive(item.id); setVisited(current => current.includes(item.id) ? current : [...current, item.id]) }}><ActionIcons.ChevronRight20Regular /><strong>{item.label}</strong><span>{item.description}</span></button>)}
+  </nav><div className="section-content">{items.filter(item => visited.includes(item.id)).map(item => <section key={item.id} id={`section-${item.id}`} aria-label={item.label} hidden={active !== item.id}>{item.content}</section>)}</div></div>
 }
 
 function Overview({ styles, tasks, activeCount, completedCount, probe, loading, error, onOpenTask, onCreateTask }: {
@@ -425,7 +456,7 @@ function LanPairGate({ styles, onPaired }: { styles: ReturnType<typeof useStyles
     } catch (reason) { setError(reason instanceof Error ? reason.message : '配对失败') }
     finally { setBusy(false) }
   }
-  return <main className={styles.content} style={{ maxWidth: 520, paddingTop: 96 }}><div className={styles.panel}><h1 className={styles.title}>连接 Thermal Agent</h1><p className={styles.subtitle}>请在运行 App 的 Windows 电脑上打开“设置 → 局域网发布”，输入当前短时配对码。</p><form className={styles.form} onSubmit={pair}><Field label="8 位配对码" required><Input value={code} maxLength={8} inputMode="numeric" onChange={(_, data) => setCode(data.value.replace(/\D/gu, ''))} /></Field>{error && <p className={styles.error}>{error}</p>}<Button type="submit" appearance="primary" disabled={busy || code.length !== 8}>{busy ? '配对中' : '配对并进入'}</Button></form></div></main>
+  return <main className={styles.content} style={{ maxWidth: 520, paddingTop: 96 }}><div className={styles.panel}><h1 className={styles.title}>连接 Thermal Agent</h1><p className={styles.subtitle}>请在运行 App 的 Windows 电脑上打开“设置 → 局域网发布”，输入当前短时配对码。</p><form className={styles.form} onSubmit={pair}><Field label="8 位配对码" required><Input value={code} maxLength={8} inputMode="numeric" onChange={(_, data) => setCode(data.value.replace(/\D/gu, ''))} /></Field>{error && <p className={styles.error}>{error}</p>}<Button icon={<ActionIcons.ChevronRight20Regular />} type="submit" appearance="primary" disabled={busy || code.length !== 8}>{busy ? '配对中' : '配对并进入'}</Button></form></div></main>
 }
 
 function LanSettings({ styles }: { styles: ReturnType<typeof useStyles> }) {
@@ -455,7 +486,7 @@ function LanSettings({ styles }: { styles: ReturnType<typeof useStyles> }) {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'LAN 操作失败') }
     finally { setBusy(false) }
   }
-  return <><div className={styles.intro}><div><h1 className={styles.title}>局域网发布</h1><p className={styles.subtitle}>默认关闭。开启后，静态登录页可访问；API、SSE 和业务操作必须先用短时配对码换取 HttpOnly 会话。节点签名发现也会同时开启，需要局域网允许 UDP 43112 组播。</p></div></div><div className={styles.panel} style={{ marginBottom: 16 }}><div className={styles.statusRow}><div><h2 className={styles.panelTitle}><DesktopPulse20Regular />LAN Web</h2><p className={styles.details}>{status?.enabled ? status.addresses.join(' · ') || `端口 ${status.port}` : '仅本机可访问'}</p></div><Badge color={status?.enabled ? 'success' : 'informative'}>{status?.enabled ? 'ENABLED' : 'DISABLED'}</Badge></div>{!isLanClient && <div className={styles.form}><Field label="监听端口"><Input type="number" disabled={status?.enabled} value={port} onChange={(_, data) => setPort(data.value)} /></Field>{status?.enabled && status.pairingCode && <div className={styles.resultItem}><div className={styles.details}>短时配对码（10 分钟）</div><div className={styles.metric}>{status.pairingCode}</div><div className={styles.details}>已配对会话：{status.sessionCount}</div></div>}<Button appearance={status?.enabled ? 'secondary' : 'primary'} disabled={busy} onClick={() => void toggle()}>{busy ? '处理中' : status?.enabled ? '停止局域网发布' : '显式开启局域网发布'}</Button></div>}{error && <p className={styles.error}>{error}</p>}</div></>
+  return <><div className={styles.intro}><div><h1 className={styles.title}>局域网发布</h1><p className={styles.subtitle}>默认关闭。开启后，静态登录页可访问；API、SSE 和业务操作必须先用短时配对码换取 HttpOnly 会话。节点签名发现也会同时开启，需要局域网允许 UDP 43112 组播。</p></div></div><div className={styles.panel} style={{ marginBottom: 16 }}><div className={styles.statusRow}><div><h2 className={styles.panelTitle}><DesktopPulse20Regular />LAN Web</h2><p className={styles.details}>{status?.enabled ? status.addresses.join(' · ') || `端口 ${status.port}` : '仅本机可访问'}</p></div><Badge color={status?.enabled ? 'success' : 'informative'}>{status?.enabled ? 'ENABLED' : 'DISABLED'}</Badge></div>{!isLanClient && <div className={styles.form}><Field label="监听端口"><Input type="number" disabled={status?.enabled} value={port} onChange={(_, data) => setPort(data.value)} /></Field>{status?.enabled && status.pairingCode && <div className={styles.resultItem}><div className={styles.details}>短时配对码（10 分钟）</div><div className={styles.metric}>{status.pairingCode}</div><div className={styles.details}>已配对会话：{status.sessionCount}</div></div>}<Button icon={<ActionIcons.Dismiss20Regular />} appearance={status?.enabled ? 'secondary' : 'primary'} disabled={busy} onClick={() => void toggle()}>{busy ? '处理中' : status?.enabled ? '停止局域网发布' : '显式开启局域网发布'}</Button></div>}{error && <p className={styles.error}>{error}</p>}</div></>
 }
 
 function AgentWorkspace({ styles, status, action, onActionDone, onStatusChanged }: {
@@ -498,7 +529,7 @@ function AgentWorkspace({ styles, status, action, onActionDone, onStatusChanged 
   return <>
     {status.phase === 'ready' && status.url
       ? <iframe className={styles.agentFrame} src={status.url} title="Thermal Agent DSH 对话" onLoad={() => { void window.thermalDesktop?.styleDshFrame().catch(() => undefined).finally(() => setFrameReady(true)); if (!window.thermalDesktop) setFrameReady(true) }} />
-      : <div className={styles.agentFallback}><div><Spinner label={status.detail ?? '正在启动 DSH Host'} /><p className={styles.details}>{status.workspacePath ?? '正在准备本地工作目录'}</p><Button disabled={restarting} onClick={() => void restart()}>{restarting ? '重启中' : '重启运行时'}</Button></div></div>}
+      : <div className={styles.agentFallback}><div><Spinner label={status.detail ?? '正在启动 DSH Host'} /><p className={styles.details}>{status.workspacePath ?? '正在准备本地工作目录'}</p><Button icon={<ActionIcons.Play20Regular />} disabled={restarting} onClick={() => void restart()}>{restarting ? '重启中' : '重启运行时'}</Button></div></div>}
     {error && <div className={styles.agentError} role="alert">{error}</div>}
   </>
 }
@@ -512,7 +543,7 @@ function TaskList({ styles, tasks, loading, onOpenTask, onCreateTask }: { styles
 }
 
 function TaskTable({ styles, tasks, onOpenTask }: { styles: ReturnType<typeof useStyles>; tasks: TaskRecord[]; onOpenTask(taskId: string): void }) {
-  return <div style={{ overflowX: 'auto' }}><table className={styles.table}><thead className={styles.tableHead}><tr><th className={styles.tableCell}>任务</th><th className={styles.tableCell}>模型</th><th className={styles.tableCell}>执行状态</th><th className={styles.tableCell}>热判定</th><th className={styles.tableCell}>审批</th></tr></thead><tbody>{tasks.map(task => <tr key={task.id}><td className={styles.tableCell}><Button appearance="transparent" className="task-title-link" onClick={() => onOpenTask(task.id)}>{task.title}</Button><div className={styles.details}>{task.description || '尚未填写详细需求'}</div></td><td className={styles.tableCell}>{String(task.requirementSnapshot.modelOriginalName ?? '待上传')}</td><td className={styles.tableCell}><Badge appearance="outline">{task.executionStatus}</Badge></td><td className={styles.tableCell}>{task.thermalVerdict}</td><td className={styles.tableCell}>{task.approvalStatus}</td></tr>)}</tbody></table></div>
+  return <div style={{ overflowX: 'auto' }}><table className={styles.table}><thead className={styles.tableHead}><tr><th className={styles.tableCell}>任务</th><th className={styles.tableCell}>模型</th><th className={styles.tableCell}>执行状态</th><th className={styles.tableCell}>热判定</th><th className={styles.tableCell}>审批</th></tr></thead><tbody>{tasks.map(task => <tr key={task.id}><td className={styles.tableCell}><Button icon={<ActionIcons.ChevronRight20Regular />} appearance="transparent" className="task-title-link" onClick={() => onOpenTask(task.id)}>{task.title}</Button><div className={styles.details}>{task.description || '尚未填写详细需求'}</div></td><td className={styles.tableCell}>{String(task.requirementSnapshot.modelOriginalName ?? '待上传')}</td><td className={styles.tableCell}><Badge appearance="outline">{task.executionStatus}</Badge></td><td className={styles.tableCell}>{task.thermalVerdict}</td><td className={styles.tableCell}>{task.approvalStatus}</td></tr>)}</tbody></table></div>
 }
 
 interface TaskDetailResponse {
@@ -525,6 +556,13 @@ function TaskDetail({ styles, taskId, task, autoDispatch, onBack, onEdit, onChan
   styles: ReturnType<typeof useStyles>; taskId: string; task: TaskRecord | null; autoDispatch?: AutoDispatchRecord
   onBack(): void; onEdit(): void; onChanged(): Promise<void>; onOpenTask(id: string): void
 }) {
+  const [section, setSection] = useState<string | null>(null)
+  const [modelProgress, setModelProgress] = useState('')
+  useEffect(() => {
+    const navigate = () => { if (window.location.hash === '#parameter-workspace' || window.location.hash === '#cad-workspace') setSection('model') }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
   const [detail, setDetail] = useState<TaskDetailResponse | null>(null)
   const [error, setError] = useState('')
   const [noteAuthor, setNoteAuthor] = useState('')
@@ -571,17 +609,29 @@ function TaskDetail({ styles, taskId, task, autoDispatch, onBack, onEdit, onChan
   const selectedIds = Array.isArray(snapshot.selectedOptimizationSkillIds) ? snapshot.selectedOptimizationSkillIds.filter((id): id is string => typeof id === 'string') : []
   const assessment = snapshot.capabilityAssessment && typeof snapshot.capabilityAssessment === 'object' ? snapshot.capabilityAssessment as ModelCapabilityAssessment : null
   const textValue = (key: string) => typeof snapshot[key] === 'string' && String(snapshot[key]).trim() ? String(snapshot[key]) : '未填写'
+  const statusLabel = ({ DRAFT: '待完善', READY: '待运行', QUEUED: '排队中', RUNNING: '运行中', FAILED: '失败', CANCELLED: '已取消', COMPLETED: '已完成', WAITING_FOR_APPROVAL: '待复核', LEASED: '已派发' } as Record<string, string>)[current.executionStatus] ?? current.executionStatus
+  const activeRun = ['QUEUED', 'RUNNING'].includes(current.executionStatus)
+  const needsModel = cadTask && !snapshot.simulationInput
+  const defaultSection = activeRun || ['READY', 'FAILED', 'CANCELLED'].includes(current.executionStatus) ? 'run' : needsModel ? 'model' : current.executionStatus === 'DRAFT' ? 'overview' : 'results'
+  const selectedSection = section ?? defaultSection
+  const stage = activeRun ? '正在仿真' : needsModel ? (modelProgress || '模型待准备或验证') : current.executionStatus === 'FAILED' ? '求解失败，需检查诊断' : current.executionStatus === 'DRAFT' ? '待完善需求' : current.executionStatus === 'READY' ? '已就绪，可以开始仿真' : '查看运行结果与审批状态'
+  const nextSection = needsModel ? 'model' : current.executionStatus === 'DRAFT' ? 'overview' : activeRun || current.executionStatus === 'FAILED' || current.executionStatus === 'READY' ? 'run' : 'results'
   const selectedNames = selectedIds.map(id => suggestions.find(item => item.skillId === id)?.name ?? id)
-  return <div className="task-detail-page">
+  return <div className="task-detail-page" onClick={event => { if ((event.target as HTMLElement).closest('a[href="#parameter-workspace"]')) setSection('model') }}>
     <div className="task-detail-top"><Button appearance="subtle" icon={<ArrowLeft20Regular />} onClick={onBack}>返回任务列表</Button><span className={styles.details}>创建于 {new Date(current.createdAt).toLocaleString('zh-CN')}</span></div>
-    <div className={styles.intro}><div><h1 className={styles.title}>{current.title}</h1><p className={styles.subtitle}>{current.description || '尚未填写详细散热需求'}</p></div><div className={styles.headerActions}><Badge appearance="outline">{current.executionStatus}</Badge>{current.executionStatus === 'DRAFT' && <Button appearance="primary" icon={<Edit20Regular />} onClick={onEdit}>继续完善需求</Button>}</div></div>
+    <div className={styles.intro}><div><h1 className={styles.title}>{current.title}</h1><p className={styles.subtitle}>{current.description || '尚未填写详细散热需求'}</p></div><div className={styles.headerActions}><Badge appearance="outline">{statusLabel}</Badge>{current.executionStatus === 'DRAFT' && <Button appearance="primary" icon={<Edit20Regular />} onClick={onEdit}>继续完善需求</Button>}</div></div>
     <div className="task-detail-layout">
       <div className="task-detail-main">
-        <nav className="task-detail-jumps" aria-label="任务详情导航"><a href="#task-model-files">模型文件</a>{cadTask && <a href="#cad-workspace">CAD 转换与建模</a>}{showParameters && <a href="#parameter-workspace">参数修改与追溯</a>}<a href="#task-results">求解结果</a><a href="#task-timeline">推进记录</a></nav>
-        <TaskModelFiles key={current.id} taskId={current.id} />
-        <DynamicScriptWorkspace key={`scripts-${current.id}`} taskId={current.id} />
+        <section className="task-next-step" aria-label="当前阶段与下一步"><div><strong>{stage}</strong><div className="task-status-inline" aria-label="任务状态"><span>执行</span><strong>{statusLabel}</strong><span>热判定</span><strong>{({ PENDING: '尚无结论', PASS: '达标', FAIL: '未达标' } as Record<string, string>)[current.thermalVerdict] ?? current.thermalVerdict}</strong><span>人工审批</span><strong>{({ NONE: '未提交', PENDING: '待审批', APPROVED: '已接受', REJECTED: '已拒绝' } as Record<string, string>)[current.approvalStatus] ?? current.approvalStatus}</strong></div><p>{needsModel ? '回读异常仅提醒；工程与网格检查通过后，可选择版本用于仿真。' : '当前输入工程：' + (snapshot.modelOriginalName || '尚未绑定')}</p></div><Button onClick={() => setSection(nextSection)}>前往{nextSection === 'model' ? '模型与配置' : nextSection === 'overview' ? '任务概览' : nextSection === 'run' ? '仿真运行' : '结果与报告'}</Button></section>
+        <nav className="task-section-nav" aria-label="任务分区">{[['overview', '任务概览'], ['model', '模型与配置'], ['run', '仿真运行'], ['results', '结果与报告'], ['diagnostics', '记录与诊断']].map(([id, label]) => <Button key={id} aria-pressed={selectedSection === id} appearance={selectedSection === id ? 'secondary' : 'subtle'} onClick={() => setSection(id)}>{label}</Button>)}</nav>
+        <div hidden={selectedSection !== 'model'}>
+
+        <details className="engineering-files"><summary>模型文件与下载 · 原始 CAD、工程及路径</summary><TaskModelFiles key={current.id} taskId={current.id} /></details>
+
         {showParameters && <ParameterWorkspace task={current} onChanged={onChanged} onOpenTask={onOpenTask} />}
-        {(snapshot.modelKind === 'CAD' || Boolean(snapshot.sourceModel)) && <ModelPreparationWorkspace task={current} onChanged={onChanged} />}
+        {(snapshot.modelKind === 'CAD' || Boolean(snapshot.sourceModel)) && <ModelPreparationWorkspace task={current} onChanged={onChanged} onStageChanged={setModelProgress} />}
+        </div><div hidden={selectedSection !== 'overview'}>
+        {current.executionStatus === 'DRAFT' && <TaskAction styles={styles} task={current} autoDispatch={autoDispatch} onChanged={onChanged} />}
         <section className="task-detail-section"><h2>需求输入</h2><div className="task-detail-fields">
           <div><span>客户</span><strong>{textValue('customer')}</strong></div><div><span>项目</span><strong>{textValue('projectName')}</strong></div>
           <div><span>产品型号</span><strong>{textValue('productModel')}</strong></div><div><span>工况</span><strong>{textValue('workCondition')}</strong></div>
@@ -591,11 +641,20 @@ function TaskDetail({ styles, taskId, task, autoDispatch, onBack, onEdit, onChan
         <section className="task-detail-section"><h2>模型能力</h2>{assessment ? <><p className={styles.details}>{assessment.modelKind === 'CAD' ? 'CAD 已归档，需建立 Icepak 工程后再判断可执行动作。' : assessment.status === 'READY_FOR_BASELINE' ? `工程 ${assessment.projectName ?? ''} 已通过 Baseline 前检查。` : assessment.diagnostics.join('；')}</p><div className="task-detail-list">{assessment.items.map(item => <div key={item.skillKey}><strong>{capabilityNames[item.skillKey] ?? item.skillKey}</strong><span>{capabilityStatuses[item.status]}</span><small>目标：{item.targetNames.join('、') || '未识别'}。{item.reason}</small></div>)}</div><ParameterCatalogView styles={styles} assessment={assessment} /></> : <p className={styles.details}>尚未完成模型能力检查。</p>}</section>
         <section className="task-detail-section"><h2>AI / 规则初筛建议</h2><p className={styles.details}>根据需求关键词给出排查方向，尚未用 Baseline 结果验证物理诊断。</p>{suggestions.length ? <div className="task-detail-list">{suggestions.map(item => <div key={item.skillId}><strong>{item.name}</strong><span>待仿真验证</span><small>命中依据：{item.matchedSignals.join('、') || '默认排查'}。{item.guidance.diagnosticBasis}</small></div>)}</div> : <p className={styles.details}>当前任务没有保存候选建议。旧任务可能只保存了简要匹配记录。</p>}</section>
         <section className="task-detail-section"><h2>人工确认与补充</h2><p>{snapshot.planConfirmed === true ? '方案已人工确认' : '方案尚待人工确认'}</p><div className="task-detail-list">{selectedNames.length ? selectedNames.map((name, index) => <div key={`${selectedIds[index]}:${index}`}><strong>{name}</strong><small>{snapshot.autoFanRatio && selectedIds[index] === snapshot.fanSkillId ? '已授权 Baseline 失败后尝试一次风扇 +10%' : '确认纳入本任务的方案范围；不代表已具备自动修改能力'}</small></div>) : <p className={styles.details}>尚未选定优化方案；仍可先执行 Baseline 以获得诊断证据。</p>}</div><div className="task-expert-note"><span>人工补充建议 / 约束</span><p>{textValue('expertSupplement')}</p></div></section>
-        <section className="task-detail-section" id="task-results"><h2>Icepak 模拟与结果</h2>{detail?.runs.length ? <div className="task-detail-list">{detail.runs.map(run => <div key={run.id}><strong>{run.kind} #{run.sequence}</strong><span>{run.status}</span>{run.attempts.map(attempt => <small key={attempt.id}>尝试 {attempt.id.slice(0, 8)}：{attempt.status}{attempt.resultSummary?.tmaxC != null ? `，${temperatureLabel} ${attempt.resultSummary.tmaxC} °C` : ''}{attempt.resultSummary?.converged != null ? `，${attempt.resultSummary.converged ? '已收敛' : '未收敛'}` : ''}，执行节点 {attempt.executorNodeId.slice(0, 8)}，证据 {attempt.artifacts.map(artifact => artifact.role).join('、') || '待生成'}{attempt.errorMessage ? `；${attempt.errorMessage}` : ''}</small>)}</div>)}</div> : <p className={styles.details}>尚无求解记录。任务确认后可启动 Baseline；求解完成后结果会回写到本任务。</p>}</section>
+        </div><div hidden={selectedSection !== 'run' && selectedSection !== 'results'}>
+        <TaskAction styles={styles} task={current} autoDispatch={autoDispatch} onChanged={onChanged} />
+        <section className="task-detail-section" id="task-results"><h2>{selectedSection === 'run' ? '运行记录与进度' : '仿真结果'}</h2><Button appearance="subtle" onClick={() => setSection('diagnostics')}>查看诊断与证据下载</Button><RunResults runs={detail?.runs ?? []} temperatureLabel={temperatureLabel} target={snapshot.targetTmaxC} /></section>
+        <section className="task-detail-section"><div className="engineering-heading"><h2>风扇检查与配置证据</h2><Button onClick={() => setSection('model')}>查看或修改模型参数</Button></div><p className="engineering-muted">按运行和尝试分别查看求解前后属性；原始证据仍保留在“记录与诊断”。</p>
+        {detail?.runs.some(run => run.attempts.some(a => a.artifacts.some(f => f.role === 'SOLVER_RESULT'))) ? detail.runs.map(run => run.attempts.map(attempt => {
+          const artifact = attempt.artifacts.find(f => f.role === 'SOLVER_RESULT')
+          return artifact ? <details key={attempt.id} open><summary>{run.kind === 'BASELINE' ? '基准求解' : '候选求解'} #{run.sequence} · 尝试 {attempt.id.slice(0, 8)}</summary><EngineeringEvidence kind="solver" url={`/api/tasks/${current.id}/runs/${run.id}/attempts/${attempt.id}/artifacts/${artifact.sha256}`} /></details> : null
+        })) : <p>尚无求解结果中的风扇证据。新运行结束后在此展示；失败作业可到“记录与诊断”查看失败证据。</p>}</section>
+        </div><div hidden={selectedSection !== 'diagnostics'}>
+        <details><summary>高级操作 · 工程脚本</summary><DynamicScriptWorkspace key={`scripts-${current.id}`} taskId={current.id} /></details>
         {detail?.runs.some(run => run.attempts.some(attempt => attempt.artifacts.length > 0)) && <section className="task-detail-section"><h2>求解证据下载</h2><div className="task-detail-list">{detail.runs.map(run => run.attempts.filter(attempt => attempt.artifacts.length > 0).map(attempt => <div key={attempt.id}><strong>{run.kind} #{run.sequence} · 尝试 {attempt.id.slice(0, 8)}</strong>{attempt.artifacts.map(artifact => <a key={`${artifact.role}:${artifact.sha256}`} href={`/api/tasks/${current.id}/runs/${run.id}/attempts/${attempt.id}/artifacts/${artifact.sha256}`} download>{artifact.role} · {artifact.sha256.slice(0, 12)}</a>)}</div>))}</div></section>}
         <section className="task-detail-section" id="task-timeline"><h2>任务推进记录</h2>{detail?.events.length ? <div className="task-detail-timeline">{detail.events.map(event => <div key={event.id}><time>{new Date(event.createdAt).toLocaleString('zh-CN')}</time><strong>{event.eventType === 'task.note_added' ? `人工补充：${String(event.payload.author ?? '')}` : event.eventType.startsWith('parameters.') ? '参数方案更新' : event.eventType}</strong><span>{event.eventType === 'task.note_added' ? String(event.payload.content ?? '') : event.reason || [event.fromStatus, event.toStatus].filter(Boolean).join(' → ')}</span></div>)}</div> : <p className={styles.details}>暂无推进记录。</p>}<form className="task-detail-note-form" onSubmit={addNote}><Field label="记录人" required><Input value={noteAuthor} maxLength={100} onChange={(_, data) => setNoteAuthor(data.value)} /></Field><Field label="补充建议或下一步判断" hint="追加到任务时间线，不会自动改模或启动求解。" required><Textarea value={noteContent} maxLength={2000} onChange={(_, data) => setNoteContent(data.value)} /></Field><Button type="submit" icon={<Save20Regular />} disabled={savingNote || !noteAuthor.trim() || !noteContent.trim()}>{savingNote ? '保存中' : '追加记录'}</Button></form></section>
+        </div>
       </div>
-      <aside className="task-detail-aside"><div className={styles.panel}><h2 className={styles.panelTitle}>当前状态与下一步</h2><div className="task-detail-status"><span>执行</span><strong>{current.executionStatus}</strong><span>热判定</span><strong>{current.thermalVerdict}</strong><span>人工审批</span><strong>{current.approvalStatus}</strong></div><TaskAction styles={styles} task={current} autoDispatch={autoDispatch} onChanged={onChanged} /></div></aside>
     </div>{error && <p className={styles.error}>{error}</p>}
   </div>
 }
@@ -737,13 +796,13 @@ function SkillLibrary({ styles, skills, onChanged }: { styles: ReturnType<typeof
   }
 
   return <>
-    <div className={styles.intro}><div><h1 className={styles.title}>散热技能库</h1><p className={styles.subtitle}>优化策略可新建和版本化修改，也可让 Agent 根据对话创建；已验证执行流程仍需证据与人工审核。</p></div><Button appearance="primary" onClick={() => setEditorMode('create')}>新建策略 Skill</Button></div>
+    <div className={styles.intro}><div><h1 className={styles.title}>散热技能库</h1><p className={styles.subtitle}>优化策略可新建和版本化修改，也可让 Agent 根据对话创建；已验证执行流程仍需证据与人工审核。</p></div><Button icon={<ActionIcons.Add20Regular />} appearance="primary" onClick={() => setEditorMode('create')}>新建策略 Skill</Button></div>
     {skills.length === 0 ? <div className={styles.panel}><div className={styles.empty}><div><BrainCircuit20Regular fontSize={28} /><p>暂无 Skill。请先从具备完整证据的已完成任务沉淀草稿。</p></div></div></div> :
       <section className={styles.skillGrid}>
-        <div className={styles.panel}><h2 className={styles.panelTitle}>技能</h2><div className={styles.skillList}>{skills.map(skill => <Button key={skill.id} className={styles.skillButton} appearance={selectedId === skill.id && !editorMode ? 'primary' : 'subtle'} onClick={() => { setEditorMode(null); setSelectedId(skill.id) }}><span>{skill.name}</span><Badge appearance="outline">{skill.kind === 'OPTIMIZATION' ? '策略方案' : skill.status}</Badge></Button>)}</div></div>
+        <div className={styles.panel}><h2 className={styles.panelTitle}>技能</h2><div className={styles.skillList}>{skills.map(skill => <Button icon={<ActionIcons.ChevronRight20Regular />} key={skill.id} className={styles.skillButton} appearance={selectedId === skill.id && !editorMode ? 'primary' : 'subtle'} onClick={() => { setEditorMode(null); setSelectedId(skill.id) }}><span>{skill.name}</span><Badge appearance="outline">{skill.kind === 'OPTIMIZATION' ? '策略方案' : skill.status}</Badge></Button>)}</div></div>
         <div className={styles.panel}>{editorMode ? <OptimizationSkillEditor key={editorMode === 'create' ? 'create' : `edit-${detail?.id}-${detail?.activeVersion}`} styles={styles} detail={editorMode === 'edit' ? detail : null} onCancel={() => setEditorMode(null)} onSaved={async skill => { setEditorMode(null); setSelectedId(skill.id); setDetail(skill); await onChanged() }} /> : detail ? <>
           <div className={styles.statusRow}><div><h2 className={styles.panelTitle}>{detail.name}</h2><p className={styles.details}>{detail.description}</p></div><Badge color={detail.kind === 'OPTIMIZATION' ? 'informative' : detail.status === 'ENABLED' ? 'success' : detail.status === 'DRAFT' ? 'warning' : 'informative'}>{detail.kind === 'OPTIMIZATION' ? '策略 Skill' : detail.status}</Badge></div>
-          {detail.kind === 'OPTIMIZATION' && <div className={styles.headerActions}><Button onClick={() => setEditorMode('edit')}>修改此策略</Button><span className={styles.details}>版本 v{detail.activeVersion} · 修改后仍仅用于建议，不会自动求解</span></div>}
+          {detail.kind === 'OPTIMIZATION' && <div className={styles.headerActions}><Button icon={<ActionIcons.ChevronRight20Regular />} onClick={() => setEditorMode('edit')}>修改此策略</Button><span className={styles.details}>版本 v{detail.activeVersion} · 修改后仍仅用于建议，不会自动求解</span></div>}
           {detail.version.definition.optimization && <div className={styles.section}>
             <p className={styles.details}>优化顺序：{detail.version.definition.optimization.priority}　·　降温幅度是用户提供的经验估计，不能作为仿真结果或保证值。</p>
             <div className={styles.resultGrid}>
@@ -760,9 +819,9 @@ function SkillLibrary({ styles, skills, onChanged }: { styles: ReturnType<typeof
           {detail.kind === 'WORKFLOW' && <p className={styles.details}>来源任务：{detail.sources.length} · 版本：v{detail.activeVersion} · 运行：{detail.runCount} · 成功：{detail.successCount} · 连续失败：{detail.consecutiveFailures}{detail.publishedPath ? ` · 已发布到 ${detail.publishedPath}` : ''}</p>}
           {error && <p className={styles.error}>{error}</p>}
           {detail.kind === 'WORKFLOW' && (detail.status === 'DRAFT' || detail.status === 'DISABLED')
-            ? <Button appearance="primary" disabled={busy} onClick={() => void review('enable')}>{busy ? '处理中' : '审核并启用'}</Button>
-            : detail.kind === 'WORKFLOW' && detail.status === 'ENABLED' ? <Button disabled={busy} onClick={() => void review('disable')}>{busy ? '处理中' : '停用并撤回'}</Button> : null}
-          {detail.kind === 'WORKFLOW' && detail.status === 'ENABLED' && <div className={styles.section}><strong>从此 Skill 创建任务</strong><div className={styles.form}><Field label="任务名称" required><Input value={runTitle} onChange={(_, data) => setRunTitle(data.value)} /></Field><Field label="Windows 工程路径" required><Input value={runProjectPath} onChange={(_, data) => setRunProjectPath(data.value)} placeholder="C:\\ThermalModels\\Project1.aedt" /></Field><Field label="最高温度目标（°C）"><Input type="number" value={runTarget} onChange={(_, data) => setRunTarget(data.value)} /></Field><Button appearance="primary" disabled={busy || !runTitle.trim() || !runProjectPath.trim()} onClick={() => void startRun()}>{busy ? '环境检查中' : '检查环境并创建 Skill Run'}</Button>{runMessage && <p className={styles.details}>{runMessage}</p>}</div></div>}
+            ? <Button icon={<ActionIcons.Checkmark20Regular />} appearance="primary" disabled={busy} onClick={() => void review('enable')}>{busy ? '处理中' : '审核并启用'}</Button>
+            : detail.kind === 'WORKFLOW' && detail.status === 'ENABLED' ? <Button icon={<ActionIcons.ChevronRight20Regular />} disabled={busy} onClick={() => void review('disable')}>{busy ? '处理中' : '停用并撤回'}</Button> : null}
+          {detail.kind === 'WORKFLOW' && detail.status === 'ENABLED' && <div className={styles.section}><strong>从此 Skill 创建任务</strong><div className={styles.form}><Field label="任务名称" required><Input value={runTitle} onChange={(_, data) => setRunTitle(data.value)} /></Field><Field label="Windows 工程路径" required><Input value={runProjectPath} onChange={(_, data) => setRunProjectPath(data.value)} placeholder="C:\\ThermalModels\\Project1.aedt" /></Field><Field label="最高温度目标（°C）"><Input type="number" value={runTarget} onChange={(_, data) => setRunTarget(data.value)} /></Field><Button icon={<ActionIcons.ArrowClockwise20Regular />} appearance="primary" disabled={busy || !runTitle.trim() || !runProjectPath.trim()} onClick={() => void startRun()}>{busy ? '环境检查中' : '检查环境并创建 Skill Run'}</Button>{runMessage && <p className={styles.details}>{runMessage}</p>}</div></div>}
         </> : <Spinner label="正在读取 Skill 详情" />}</div>
       </section>}
   </>
@@ -804,7 +863,7 @@ function OptimizationSkillEditor({ styles, detail, onCancel, onSaved }: {
     } catch (reason) { setError(reason instanceof Error ? reason.message : '策略保存失败') }
     finally { setSaving(false) }
   }
-  return <form className={styles.form} onSubmit={submit}>
+  return <form className={styles.form} onSubmit={submit} onInvalidCapture={event => { const group = (event.target as HTMLElement).closest('details'); if (group) group.open = true }}>
     <h2 className={styles.panelTitle}>{detail ? `修改策略 Skill · v${detail.activeVersion}` : '新建策略 Skill'}</h2>
     <p className={styles.details}>用于 Agent 分析和候选推荐；预期降温仅为待验证估计。保存不会修改 AEDT 工程或启动求解。</p>
     <Field label="名称" required><Input value={draft.name} onChange={(_, data) => setDraft(current => ({ ...current, name: data.value }))} /></Field>
@@ -819,7 +878,7 @@ function OptimizationSkillEditor({ styles, detail, onCancel, onSaved }: {
     <Field label="需求匹配关键词" hint="用逗号或顿号分隔，Agent 用这些词进行初筛。" required><Input value={keywords} onChange={(_, data) => setKeywords(data.value)} /></Field>
     {detail && <Field label="修改说明" required><Input value={changeSummary} onChange={(_, data) => setChangeSummary(data.value)} /></Field>}
     {error && <div className={styles.error}>{error}</div>}
-    <div className={styles.headerActions}><Button type="submit" appearance="primary" disabled={saving}>{saving ? '正在保存' : detail ? '保存新版本' : '创建策略 Skill'}</Button><Button type="button" disabled={saving} onClick={onCancel}>取消</Button></div>
+    <div className={styles.headerActions}><Button icon={<ActionIcons.Save20Regular />} type="submit" appearance="primary" disabled={saving}>{saving ? '正在保存' : detail ? '保存新版本' : '创建策略 Skill'}</Button><Button icon={<ActionIcons.Dismiss20Regular />} type="button" disabled={saving} onClick={onCancel}>取消</Button></div>
   </form>
 }
 
@@ -995,25 +1054,33 @@ function CreateTaskPanel({ styles, tasks, initialDraftId, onCreated, onCancel }:
     } catch (reason) { setError(reason instanceof Error ? reason.message : '任务未创建') }
     finally { setSaving(false) }
   }
-  return <div className="task-create-page"><div className={styles.intro}><div><h1 className={styles.title}>{editing ? '完善散热任务' : '新建散热任务'}</h1><p className={styles.subtitle}>人工填表或载入 DSH Agent 草稿。先记录需求与模型，再核对能力和候选方案。</p></div><Button appearance="subtle" onClick={onCancel}>返回任务列表</Button></div><div className={styles.panel}><form className={styles.form} onSubmit={submit}>
+  return <div className="task-create-page"><div className={styles.intro}><div><h1 className={styles.title}>{editing ? '完善散热任务' : '新建散热任务'}</h1><p className={styles.subtitle}>人工填表或载入 DSH Agent 草稿。先记录需求与模型，再核对能力和候选方案。</p></div><Button icon={<ActionIcons.ArrowLeft20Regular />} appearance="subtle" onClick={onCancel}>返回任务列表</Button></div><div className={styles.panel}><form className={styles.form} onSubmit={submit} onInvalidCapture={event => { const group = (event.target as HTMLElement).closest('details'); if (group) group.open = true }}>
+    <details className="form-section" open><summary><strong>需求与目标</strong><span>填写任务信息和散热目标</span></summary><div className="form-section-body">
     {intakeDrafts.length > 0 && <Field label="载入待完善需求"><Select value={editing?.id ?? ''} onChange={(_, data) => loadDraft(data.value)}><option value="">新建人工任务</option>{intakeDrafts.map(task => <option key={task.id} value={task.id}>{task.title} · {task.requirementSnapshot.modelKind === 'CAD' ? 'CAD 待建模' : '待补齐'}</option>)}</Select></Field>}
     <Field label="任务名称" required><Input value={title} onChange={(_, data) => { setTitle(data.value); setRecommendations(null) }} /></Field>
     <div className="form-pair"><Field label="客户"><Input value={customer} onChange={(_, data) => setCustomer(data.value)} placeholder="客户名称" /></Field><Field label="项目"><Input value={projectName} onChange={(_, data) => setProjectName(data.value)} placeholder="项目名称" /></Field></div>
     <div className="form-pair"><Field label="产品型号"><Input value={productModel} onChange={(_, data) => setProductModel(data.value)} placeholder="产品型号" /></Field><Field label="工况"><Input value={workCondition} onChange={(_, data) => { setWorkCondition(data.value); setRecommendations(null) }} placeholder="工况、环境温度、功耗等" /></Field></div>
     <Field label="详细散热需求" required><Textarea resize="vertical" value={description} onChange={(_, data) => { setDescription(data.value); setRecommendations(null) }} placeholder="热点、现状、目标、不可变条件和客户要求" /></Field>
     <Field label="最高温度目标（°C）" hint="CAD 需求阶段可暂缺；Icepak 求解前必填。"><Input type="number" value={targetTmaxC} onChange={(_, data) => setTargetTmaxC(data.value)} /></Field>
+    </div></details>
+    <details className="form-section"><summary><strong>监测点与约束</strong><span>补充允许的调整范围和专家建议</span></summary><div className="form-section-body">
     <Field label="关键监测点"><Textarea value={criticalPoints} onChange={(_, data) => { setCriticalPoints(data.value); setRecommendations(null) }} placeholder="芯片壳温、鳍片根部、进出口温度等" /></Field>
     <Field label="允许的调整范围"><Textarea value={adjustmentBounds} onChange={(_, data) => setAdjustmentBounds(data.value)} placeholder="材料、风扇、结构、成本与噪声限制" /></Field>
     <Field label="专家补充建议 / 约束" hint="与 AI 初筛分开保存，可写客户禁改项、优先级和需要人工核对的判断。"><Textarea value={expertSupplement} onChange={(_, data) => setExpertSupplement(data.value)} placeholder="人工经验判断与补充约束" /></Field>
+    </div></details>
+    <details className="form-section"><summary><strong>模型与能力检查</strong><span>上传模型并确认可执行范围</span></summary><div className="form-section-body">
     <Field label="AEDT 版本"><Input value={aedtVersion} onChange={(_, data) => setAedtVersion(data.value)} /></Field>
-    <Field label="模型文件" hint="可先上传单个 STEP、IGES、Parasolid、ACIS CAD 几何，作为待建模需求；STEP/STP 可在任务详情生成热模型；工程通过验证后可启动求解。" required><input type="file" accept=".aedt,.step,.stp,.iges,.igs,.x_t,.x_b,.sat,.sab" onChange={event => { setModelFile(event.target.files?.[0] ?? null); setModelSha256(''); setModelKind(null); setAssessment(null) }} />{modelName && !modelFile && <span className={styles.details}>已上传：{modelName}</span>}</Field>
+    <Field label="模型文件" hint="可先上传单个 STEP、IGES、Parasolid、ACIS CAD 几何，作为待建模需求；STEP/STP 可在任务详情生成热模型；工程通过验证后可启动求解。" required><FileUpload accept=".aedt,.step,.stp,.iges,.igs,.x_t,.x_b,.sat,.sab" onChange={event => { setModelFile(event.target.files?.[0] ?? null); setModelSha256(''); setModelKind(null); setAssessment(null) }} />{modelName && !modelFile && <span className={styles.details}>已上传：{modelName}</span>}</Field>
     <Button type="button" icon={<ArrowUpload20Regular />} disabled={(!modelFile && !modelSha256) || checkingModel || saving} onClick={() => void uploadAndCheck().catch(reason => setError(reason instanceof Error ? reason.message : '模型检查失败'))}>{checkingModel ? '正在上传 / 检查' : '上传并检查模型能力'}</Button>
     {assessment && <><div className={styles.resultItem}><strong>{assessment.modelKind === 'CAD' ? 'CAD 需求输入 · 待建立 Icepak 工程' : assessment.status === 'READY_FOR_BASELINE' ? 'Icepak 工程可启动 Baseline' : 'Icepak 工程暂不能启动 Baseline'}</strong><p className={styles.details}>{assessment.projectName ? `${assessment.projectName} / ${assessment.activeDesign} · Setup：${assessment.setups.join('、') || '无'}` : assessment.diagnostics.join('；')}</p>{assessment.items.map(item => <p key={item.skillKey} className={styles.details}>{capabilityNames[item.skillKey] ?? item.skillKey} · {capabilityStatuses[item.status]} · 目标对象：{item.targetNames.join('、') || '未识别'}；{item.reason}</p>)}</div><ParameterCatalogView styles={styles} assessment={assessment} /></>}
+    </div></details>
+    <details className="form-section"><summary><strong>优化方案与提交</strong><span>选择候选方案并确认执行方式</span></summary><div className="form-section-body">
     <Button type="button" icon={<BrainCircuit20Regular />} disabled={!title.trim() || !description.trim() || analyzing} onClick={() => void analyze()}>{analyzing ? '分析中' : '分析适合的优化方案'}</Button>
     {recommendations && <div className={styles.resultItem}><strong>候选方案 · 人工选择</strong>{recommendations.map(item => { const capability = assessment?.items.find(check => check.skillKey === item.key); return <label key={item.skillId} style={{ display: 'block', marginTop: 10 }}><input type="checkbox" checked={selectedSkillIds.includes(item.skillId)} onChange={event => { setSelectedSkillIds(current => event.target.checked ? [...current, item.skillId] : current.filter(id => id !== item.skillId)); setPlanConfirmed(false) }} /> {item.guidance.priority}. {item.name} · {capability?.status === 'EXECUTABLE' ? `可执行：${capability.targetNames.join('、')}` : capability?.status === 'ADVISORY_ONLY' ? '仅客户建议' : capability?.status === 'UNAVAILABLE' ? '此模型不可自动执行' : '需对象映射，当前仅建议'}<span className={styles.details}>　命中：{item.matchedSignals.join('、') || '默认排查'}；{item.guidance.diagnosticBasis}</span></label> })}<p className={styles.details}>这些是初筛假设；真实诊断须结合 Baseline 结果。未选方案时只运行 Baseline。</p></div>}
     {recommendations && assessment?.items.find(item => item.skillKey === 'optimization-04-fan-selection')?.status === 'EXECUTABLE' && selectedSkillIds.some(id => recommendations.find(item => item.skillId === id)?.key === 'optimization-04-fan-selection') && <label><input type="checkbox" checked={autoFan} onChange={event => setAutoFan(event.target.checked)} /> 若 Baseline 判定 FAIL，授权自动尝试列出的所有风扇转速 +10%（仅一次）</label>}
     {recommendations && modelKind !== 'CAD' && <label><input type="checkbox" checked={planConfirmed} onChange={event => setPlanConfirmed(event.target.checked)} /> 我已核对需求、模型能力与候选方案；允许按所选范围执行</label>}
     {modelKind !== 'CAD' && <label><input type="checkbox" checked={startNow} onChange={event => setStartNow(event.target.checked)} /> 提交后立即启动 Icepak Baseline（占用求解许可证）</label>}
+    </div></details>
     {notice && <div className={styles.details}>{notice}</div>}{error && <div className={styles.error}>{error}</div>}<Button type="submit" icon={startNow ? <Play20Regular /> : <Save20Regular />} appearance="primary" disabled={saving}>{saving ? '上传模型并提交中' : modelKind === 'CAD' ? '保存 CAD 需求草稿' : startNow ? '确认方案并启动仿真' : '确认方案并创建任务'}</Button>
   </form></div></div>
 }
@@ -1168,8 +1235,8 @@ function IcepakSettings({ styles, probe, onProbeUpdated, check, onCheckUpdated, 
       <Field label="AEDT 版本"><Select value={version} onChange={(_, data) => setVersion(data.value)}><option value="">请选择检测到的版本</option>{probe?.aedtVersions.map(item => <option key={item} value={item}>{item}</option>)}</Select></Field>
       <Field label="风扇转速比例" hint="仅用于动作验证，范围 (1.0, 1.5]"><Input type="number" min={1.01} max={1.5} step={0.01} value={ratio} onChange={(_, data) => setRatio(data.value)} /></Field>
       {error && <div className={styles.error}>{error}</div>}
-      <div className={styles.headerActions}><Button disabled={!projectPath.trim() || !version || check.running || running !== null} onClick={() => void run('inspect')}>{running === 'inspect' ? '正在检查工程' : '检查指定工程'}</Button><Button disabled={!projectPath.trim() || !version || check.running || running !== null} onClick={() => void run('fan-check')}>{running === 'fan-check' ? '正在验证动作' : '验证风扇动作'}</Button></div>
-      <Button disabled={!projectPath.trim() || !version || check.running || startingVerification || running !== null} onClick={() => void verifySolver()}>{startingVerification ? '正在创建验证任务' : '真实求解验证（占用许可证）'}</Button>
+      <div className={styles.headerActions}><Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={!projectPath.trim() || !version || check.running || running !== null} onClick={() => void run('inspect')}>{running === 'inspect' ? '正在检查工程' : '检查指定工程'}</Button><Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={!projectPath.trim() || !version || check.running || running !== null} onClick={() => void run('fan-check')}>{running === 'fan-check' ? '正在验证动作' : '验证风扇动作'}</Button></div>
+      <Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={!projectPath.trim() || !version || check.running || startingVerification || running !== null} onClick={() => void verifySolver()}>{startingVerification ? '正在创建验证任务' : '真实求解验证（占用许可证）'}</Button>
       <p className={styles.details}>真实求解需再次确认；将创建可审计的 Baseline 任务。成功且证据完整后，本节点最多 30 分钟向可信节点发布 READY，实际许可证仍可能变化。</p>
       {verificationTaskId && <p className={styles.details}>验证任务已启动：{verificationTaskId}。请到“任务”页查看进度和复核结果。</p>}
       {probe?.readinessExpiresAt && <p className={styles.details}>最近真实求解证明：{probe.readinessVerifiedAt}；到期：{probe.readinessExpiresAt}</p>}
@@ -1182,6 +1249,7 @@ function IcepakSettings({ styles, probe, onProbeUpdated, check, onCheckUpdated, 
         <ResultItem styles={styles} label="能力校验" value={result.validation.verified ? '通过' : '未通过'} />
         {result.fanAction && <ResultItem styles={styles} label="风扇动作" value="写入及回读验证通过" />}
       </div>}
+      {result?.fanDiagnostics && <FanEvidence value={result.fanDiagnostics} />}
       {result?.mode === 'inspect' && <ParameterCatalogView styles={styles} assessment={{ modelKind: 'AEDT', modelSha256: result.inputSha256,
         projectName: result.project.name, activeDesign: result.project.activeDesign, checkedAt: new Date().toISOString(),
         parameterCatalog: result.parameterCatalog }} />}
@@ -1306,15 +1374,15 @@ function NodeWorkspace({ styles }: { styles: ReturnType<typeof useStyles> }) {
     <div className={styles.intro}><div><h1 className={styles.title}>计算节点</h1><p className={styles.subtitle}>每台 App 有独立且持久的 Ed25519 身份。开启局域网发布后可签名发现附近节点；加密输入传输与任务收件协议已接入，跨机求解尚未完成。</p></div></div>
     <section className={styles.settingsGrid}>
       <div className={styles.panel}><h2 className={styles.panelTitle}><DesktopPulse20Regular />本机身份</h2>{local ? <div className={styles.resultGrid} style={{ gridTemplateColumns: '1fr' }}><ResultItem styles={styles} label="Node ID / 指纹" value={local.nodeId} /><ResultItem styles={styles} label="公钥（可在另一台 App 手动登记）" value={local.publicKey} /></div> : <Spinner label="正在读取本机身份" />}</div>
-      <div className={styles.panel}><h2 className={styles.panelTitle}>可信节点登记</h2>{isLanClient ? <p className={styles.placeholder}>节点信任只能在运行 App 的本机电脑上管理。</p> : <><p className={styles.details}>请通过可信的线下方式核对对方 Node ID 与公钥。登记后可验证对方当前是否持有私钥，但不会自动分配任务；远程执行仍需加密传输。</p><form className={styles.form} onSubmit={pair}><Field label="设备名称" required><Input value={displayName} onChange={(_, data) => setDisplayName(data.value)} /></Field><Field label="对方 Node ID" required><Input value={nodeId} onChange={(_, data) => setNodeId(data.value)} /></Field><Field label="对方公钥" required><Input value={publicKey} onChange={(_, data) => setPublicKey(data.value)} /></Field><Button type="submit" appearance="primary" disabled={busy || !displayName.trim() || !nodeId.trim() || !publicKey.trim()}>登记可信节点</Button></form></>}</div>
+      <details className={`${styles.panel} node-registration`}><summary>登记可信节点<span>添加设备与核对公钥</span></summary>{isLanClient ? <p className={styles.placeholder}>节点信任只能在运行 App 的本机电脑上管理。</p> : <><p className={styles.details}>请通过可信的线下方式核对对方 Node ID 与公钥。登记后可验证对方当前是否持有私钥，但不会自动分配任务；远程执行仍需加密传输。</p><form className={styles.form} onSubmit={pair}><Field label="设备名称" required><Input value={displayName} onChange={(_, data) => setDisplayName(data.value)} /></Field><Field label="对方 Node ID" required><Input value={nodeId} onChange={(_, data) => setNodeId(data.value)} /></Field><Field label="对方公钥" required><Input value={publicKey} onChange={(_, data) => setPublicKey(data.value)} /></Field><Button icon={<ActionIcons.Add20Regular />} type="submit" appearance="primary" disabled={busy || !displayName.trim() || !nodeId.trim() || !publicKey.trim()}>登记可信节点</Button></form></>}</details>
     </section>
     {!isLanClient && <div className={styles.panel} style={{ marginTop: 16 }}>
       <div className={styles.statusRow} style={{ marginTop: 0 }}><div><h2 className={styles.panelTitle}>远程任务接单</h2><p className={styles.details}>默认关闭。开启后仅接收可信节点的加密 Baseline Offer，并要求本机 Icepak 真正 READY；输入校验通过后会自动启动受管求解、续租并回传结果。</p></div><Badge color={remoteEnabled ? 'warning' : 'informative'}>{remoteEnabled ? '已开启' : '已关闭'}</Badge></div>
-      <Button appearance={remoteEnabled ? 'secondary' : 'primary'} disabled={busy} onClick={() => void toggleRemoteExecution()}>{remoteEnabled ? '停止远程接单' : '显式开启远程接单'}</Button>
+      <Button icon={<ActionIcons.Dismiss20Regular />} appearance={remoteEnabled ? 'secondary' : 'primary'} disabled={busy} onClick={() => void toggleRemoteExecution()}>{remoteEnabled ? '停止远程接单' : '显式开启远程接单'}</Button>
       {remoteJobs.length > 0 && <div className={styles.skillList}>{remoteJobs.map(job => <div key={job.attemptId} className={styles.statusRow}><div><strong>{job.taskId}</strong><div className={styles.details}>Owner {job.ownerNodeId} · Attempt {job.attemptId} · 输入 {job.inputOriginalName}</div>{job.errorMessage && <div className={styles.error}>{job.errorCode}: {job.errorMessage}</div>}</div><Badge>{job.status}</Badge></div>)}</div>}
     </div>}
-    {!isLanClient && <div className={styles.panel} style={{ marginTop: 16 }}><h2 className={styles.panelTitle}>局域网发现</h2><p className={styles.details}>{discovery?.enabled ? `已开启 · UDP ${discovery.group}:${discovery.udpPort}` : '未开启；请先在设置中开启局域网发布'}{discovery?.lastError ? ` · ${discovery.lastError}` : ''}</p>{discovery?.discovered.length ? <div className={styles.skillList}>{discovery.discovered.map(peer => <div key={peer.identity.nodeId} className={styles.statusRow}><div><strong>{peer.identity.nodeId}</strong><div className={styles.details}>{peer.address}:{peer.servicePort} · Icepak {peer.heartbeat.pluginStatus} · 负载 {peer.heartbeat.activeAttempts}/{peer.heartbeat.maxConcurrent} · {peer.heartbeat.aedtVersions.join(', ') || '未知 AEDT 版本'}</div>{peer.trusted && verifiedPeers[peer.identity.nodeId] && <div className={styles.details}>最近身份握手：{new Date(verifiedPeers[peer.identity.nodeId]).toLocaleString()}</div>}{peer.trusted && securePeers[peer.identity.nodeId] && Date.parse(securePeers[peer.identity.nodeId]) > Date.now() && <div className={styles.details}>临时加密会话至 {new Date(securePeers[peer.identity.nodeId]).toLocaleTimeString()}（可测试 ping；其他操作仍需任务租约）</div>}</div><div className={styles.headerActions}><Badge color={peer.trusted ? 'success' : 'warning'}>{peer.trusted ? '可信签名' : '未登记'}</Badge>{peer.trusted ? <><Button size="small" disabled={busy} onClick={() => void verifyPeer(peer.identity.nodeId)}>验证身份</Button><Button size="small" disabled={busy} onClick={() => void connectPeer(peer.identity.nodeId)}>测试加密通道</Button></> : <Button size="small" onClick={() => { setNodeId(peer.identity.nodeId); setPublicKey(peer.identity.publicKey); setDisplayName(peer.identity.nodeId) }}>填入登记</Button>}</div></div>)}</div> : <p className={styles.placeholder}>还没有发现其他 App。两台电脑需在同一局域网开启发布，且网络允许 UDP 组播。</p>}</div>}
-    {!isLanClient && <div className={styles.panel} style={{ marginTop: 16 }}><h2 className={styles.panelTitle}>已登记节点</h2>{peers.length ? <div className={styles.skillList}>{peers.map(peer => <div key={peer.nodeId} className={styles.statusRow}><div><strong>{peer.displayName}</strong><div className={styles.details}>{peer.nodeId} · {peer.pluginStatus} · {peer.lastSeenAt ?? '尚无能力心跳'}</div></div><div className={styles.headerActions}><Badge color={peer.trustStatus === 'TRUSTED' ? 'success' : 'danger'}>{peer.trustStatus}</Badge>{peer.trustStatus === 'TRUSTED' && <Button size="small" disabled={busy} onClick={() => void revoke(peer)}>撤销信任</Button>}</div></div>)}</div> : <p className={styles.placeholder}>还没有登记其他计算节点。</p>}</div>}
+    {!isLanClient && <div className={styles.panel} style={{ marginTop: 16 }}><h2 className={styles.panelTitle}>局域网发现</h2><p className={styles.details}>{discovery?.enabled ? `已开启 · UDP ${discovery.group}:${discovery.udpPort}` : '未开启；请先在设置中开启局域网发布'}{discovery?.lastError ? ` · ${discovery.lastError}` : ''}</p>{discovery?.discovered.length ? <div className={styles.skillList}>{discovery.discovered.map(peer => <div key={peer.identity.nodeId} className={styles.statusRow}><div><strong>{peer.identity.nodeId}</strong><div className={styles.details}>{peer.address}:{peer.servicePort} · Icepak {peer.heartbeat.pluginStatus} · 负载 {peer.heartbeat.activeAttempts}/{peer.heartbeat.maxConcurrent} · {peer.heartbeat.aedtVersions.join(', ') || '未知 AEDT 版本'}</div>{peer.trusted && verifiedPeers[peer.identity.nodeId] && <div className={styles.details}>最近身份握手：{new Date(verifiedPeers[peer.identity.nodeId]).toLocaleString()}</div>}{peer.trusted && securePeers[peer.identity.nodeId] && Date.parse(securePeers[peer.identity.nodeId]) > Date.now() && <div className={styles.details}>临时加密会话至 {new Date(securePeers[peer.identity.nodeId]).toLocaleTimeString()}（可测试 ping；其他操作仍需任务租约）</div>}</div><div className={styles.headerActions}><Badge color={peer.trusted ? 'success' : 'warning'}>{peer.trusted ? '可信签名' : '未登记'}</Badge>{peer.trusted ? <><Button icon={<ActionIcons.ArrowClockwise20Regular />} size="small" disabled={busy} onClick={() => void verifyPeer(peer.identity.nodeId)}>验证身份</Button><Button icon={<ActionIcons.ChevronRight20Regular />} size="small" disabled={busy} onClick={() => void connectPeer(peer.identity.nodeId)}>测试加密通道</Button></> : <Button icon={<ActionIcons.Add20Regular />} size="small" onClick={() => { setNodeId(peer.identity.nodeId); setPublicKey(peer.identity.publicKey); setDisplayName(peer.identity.nodeId) }}>填入登记</Button>}</div></div>)}</div> : <p className={styles.placeholder}>还没有发现其他 App。两台电脑需在同一局域网开启发布，且网络允许 UDP 组播。</p>}</div>}
+    {!isLanClient && <div className={styles.panel} style={{ marginTop: 16 }}><h2 className={styles.panelTitle}>已登记节点</h2>{peers.length ? <div className={styles.skillList}>{peers.map(peer => <div key={peer.nodeId} className={styles.statusRow}><div><strong>{peer.displayName}</strong><div className={styles.details}>{peer.nodeId} · {peer.pluginStatus} · {peer.lastSeenAt ?? '尚无能力心跳'}</div></div><div className={styles.headerActions}><Badge color={peer.trustStatus === 'TRUSTED' ? 'success' : 'danger'}>{peer.trustStatus}</Badge>{peer.trustStatus === 'TRUSTED' && <Button icon={<ActionIcons.Dismiss20Regular />} size="small" disabled={busy} onClick={() => void revoke(peer)}>撤销信任</Button>}</div></div>)}</div> : <p className={styles.placeholder}>还没有登记其他计算节点。</p>}</div>}
     {error && <p className={styles.error}>{error}</p>}
   </>
 }

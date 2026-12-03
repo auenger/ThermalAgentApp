@@ -1,3 +1,4 @@
+import * as ActionIcons from '@fluentui/react-icons'
 import { useEffect, useState } from 'react'
 import { Button, Input } from '@fluentui/react-components'
 interface RuntimeStatus { active: string; previous?: string; pending?: { release: string } | { rollback: true }; busy: boolean; error?: string }
@@ -26,9 +27,9 @@ export function DshRuntimeSettings() {
       {status?.pending && ' · 已准备，下次启动应用'}{status?.busy && ' · 正在校验'}</p>
     <Input aria-label="DSH 运行时包目录" value={path} onChange={(_, data) => setPath(data.value)} placeholder="运行时目录（包含 runtime.json）" style={{ width: '100%' }} />
     <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-      <Button disabled={busy || !path.trim()} onClick={() => void request('/stage')}>校验并准备更新</Button>
-      <Button disabled={busy || !status?.previous} onClick={() => void request('/rollback')}>下次启动恢复上一版</Button>
-      <Button disabled={busy} onClick={() => void request()}>刷新</Button>
+      <Button icon={<ActionIcons.ChevronRight20Regular />} disabled={busy || !path.trim()} onClick={() => void request('/stage')}>校验并准备更新</Button>
+      <Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={busy || !status?.previous} onClick={() => void request('/rollback')}>下次启动恢复上一版</Button>
+      <Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={busy} onClick={() => void request()}>刷新</Button>
     </div>
     <p>回退会使用上一版的数据快照；新版产生的对话仍保留在磁盘。此操作不替换桌面安装程序。</p>
     {(error || status?.error) && <p role="alert">{error || status?.error}</p>}

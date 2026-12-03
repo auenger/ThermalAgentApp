@@ -1,3 +1,4 @@
+import * as ActionIcons from '@fluentui/react-icons'
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Field, Input, Select, Spinner, Textarea } from '@fluentui/react-components'
 import { Add20Regular, ArrowDownload20Regular, ArrowClockwise20Regular, Delete20Regular, Play20Regular, Save20Regular } from '@fluentui/react-icons'
@@ -128,14 +129,14 @@ export function ParameterWorkspace({ task, onChanged, onOpenTask }: { task: Task
   const right = context?.plans.find(p => p.id === compare)
   return <section className="task-detail-section parameter-workspace" id="parameter-workspace" aria-label="参数修改与追溯">
     <div className="parameter-heading"><div><h2>参数修改与追溯</h2><p>以 Baseline 为起点，每次提交保留独立版本、修改原因和验证证据。</p></div><Badge appearance="outline">{context?.plans.length ?? 0} 个版本</Badge></div>
-    {typeof task.requirementSnapshot.parentTaskId === 'string' && <p>此任务为独立工况基准。<Button appearance="transparent" onClick={() => onOpenTask(String(task.requirementSnapshot.parentTaskId))}>查看来源任务与修改记录</Button></p>}
+    {typeof task.requirementSnapshot.parentTaskId === 'string' && <p>此任务为独立工况基准。<Button icon={<ActionIcons.ChevronRight20Regular />} appearance="transparent" onClick={() => onOpenTask(String(task.requirementSnapshot.parentTaskId))}>查看来源任务与修改记录</Button></p>}
     {loading && <Spinner size="small" label="正在读取基准参数" />}
     {contextError && <p className="parameter-message" role="status">{contextError}</p>}
     {context && <>
       <div className="parameter-baseline"><strong>基准 {context.sourceAttemptId.slice(0, 8)}</strong><span>{context.design} / {context.setup}</span><span>最高温度 {context.baselineTmaxC ?? '—'} °C</span><details><summary>工程标识</summary><code>{context.sourceSha256}</code><p>AEDT {context.aedtVersion}</p></details></div>
       {typeof task.requirementSnapshot.adjustmentBounds === 'string' && task.requirementSnapshot.adjustmentBounds.trim() && <p className="parameter-message"><strong>本任务调整约束：</strong>{task.requirementSnapshot.adjustmentBounds}</p>}
       <div ref={editorRef} tabIndex={-1} className="parameter-editor">
-        <div className="parameter-heading"><h3>编辑修改方案</h3><Button appearance="subtle" disabled={!!busy || !!checking || task.executionStatus === 'RUNNING'} onClick={() => void refreshCatalog()}>{busy === 'refresh' ? '正在打开工程读取参数…' : '重新读取参数'}</Button>{dirty && <Badge appearance="outline">{draftPersisted ? '未提交 · 本机暂存' : '未提交 · 暂存不可用'}</Badge>}</div>
+        <div className="parameter-heading"><h3>编辑修改方案</h3><Button icon={<ActionIcons.ChevronRight20Regular />} appearance="subtle" disabled={!!busy || !!checking || task.executionStatus === 'RUNNING'} onClick={() => void refreshCatalog()}>{busy === 'refresh' ? '正在打开工程读取参数…' : '重新读取参数'}</Button>{dirty && <Badge appearance="outline">{draftPersisted ? '未提交 · 本机暂存' : '未提交 · 暂存不可用'}</Badge>}</div>
         {!available.length ? <p className="parameter-message">此基准尚无可编辑参数。旧版本工程结果需重新读取参数；变量需已被模型引用且为数值，材料需已加载到工程。</p> : <>
           <div className="parameter-picker"><Field label="搜索参数"><Input value={query} placeholder="对象名、变量名或类型" onChange={(_, d) => { setQuery(d.value); setSelected('') }} /></Field>
             <Field label="选择参数"><Select value={selected} onChange={(_, d) => setSelected(d.value)}><option value="">{filtered.length ? `可添加 ${filtered.length} 项` : '没有匹配的参数'}</option>{filtered.map(p => <option key={p.id} value={p.id}>{p.label} · {adapterName(p)}</option>)}</Select></Field>
@@ -152,13 +153,13 @@ export function ParameterWorkspace({ task, onChanged, onOpenTask }: { task: Task
                 {schema?.type === 'enum' ? <Select value={row.value} onChange={(_, d) => { update({ value: d.value }); setTouched(t => ({ ...t, [row.parameterId]: true })) }}>{schema.values!.map(value => <option key={value}>{value}</option>)}</Select>
                   : <Input aria-label={`${p?.label ?? row.parameterId} 目标值`} value={row.value} onChange={(_, d) => update({ value: d.value })} onBlur={() => setTouched(t => ({ ...t, [row.parameterId]: true }))} />}</Field>
               <Field label="参数用途">{p?.role === 'unclassified' ? <Select aria-label={`${p.label} 参数用途`} value={row.role} onChange={(_, d) => update({ role: d.value as DraftRow['role'] })}><option value="">请确认模型含义</option><option value="design">结构设计</option><option value="operating-condition">工况条件</option></Select> : <span className="parameter-role">{row.role === 'operating-condition' ? '工况条件' : '结构设计'}</span>}</Field>
-              <Button appearance="subtle" icon={<Delete20Regular />} aria-label={`移除 ${p?.label ?? row.parameterId}`} onClick={() => edit({ rows: draft.rows.filter((_, i) => i !== index) })} />
+              <Button appearance="subtle" icon={<Delete20Regular />} aria-label={`移除 ${p?.label ?? row.parameterId}`} onClick={() => edit({ rows: draft.rows.filter((_, i) => i !== index) })} >{`移除 ${p?.label ?? row.parameterId}`}</Button>
             </div>
           })}</div> : <p className="parameter-empty">选择要调整的参数。添加后可逐项比较原值与目标值。</p>}
           {dirty && <><div className="parameter-purpose">{hasCondition ? '包含工况变更：执行时创建关联的新工况任务，单独计算 Baseline。' : '结构设计修改：执行时基于当前 Baseline 生成候选方案并比较温度。'}<p>变量用途请按它在模型中的实际作用选择。厚度、间距属于结构；功耗、环境和入口条件属于工况。</p></div>
             <div className="parameter-reason"><Field label="记录人" required><Input value={draft.author} maxLength={100} onChange={(_, d) => edit({ author: d.value })} /></Field><Field label="修改原因" required hint="记录诊断依据、预期作用和适用约束，便于后续复核。"><Textarea value={draft.reason} maxLength={2000} onChange={(_, d) => edit({ reason: d.value })} /></Field></div>
             {stale && <p role="alert" className="parameter-error">基准已变化，请清空编辑并基于新清单重新选择参数。</p>}
-            <div className="parameter-actions"><Button appearance="primary" icon={<Save20Regular />} disabled={!!busy || !!checking || stale || !draft.author.trim() || !draft.reason.trim()} onClick={() => void save()}>{busy === 'save' ? '正在保存' : '保存新版本并验证'}</Button><Button disabled={!!busy} onClick={() => { edit({ rows: [], reason: '', sourceAttemptId: '' }); setTouched({}) }}>清空编辑</Button><span>验证不会启动求解</span></div>
+            <div className="parameter-actions"><Button appearance="primary" icon={<Save20Regular />} disabled={!!busy || !!checking || stale || !draft.author.trim() || !draft.reason.trim()} onClick={() => void save()}>{busy === 'save' ? '正在保存' : '保存新版本并验证'}</Button><Button icon={<ActionIcons.ChevronRight20Regular />} disabled={!!busy} onClick={() => { edit({ rows: [], reason: '', sourceAttemptId: '' }); setTouched({}) }}>清空编辑</Button><span>验证不会启动求解</span></div>
           </>}
         </>}
       </div>
@@ -167,7 +168,7 @@ export function ParameterWorkspace({ task, onChanged, onOpenTask }: { task: Task
         {context.plans.map(plan => {
           const summary = context.executions?.[plan.id]
           return <article className="parameter-version" key={plan.id}>
-            <button className="parameter-version-toggle" aria-expanded={expanded === plan.id} onClick={() => { setExpanded(expanded === plan.id ? '' : plan.id); setCompare('') }}><strong>v{plan.revision} · {plan.changes.length} 项修改</strong><span>{plan.purpose === 'design' ? '结构候选' : '新工况'}</span><Badge appearance="outline" color={plan.status === 'VERIFIED' ? 'success' : plan.status === 'FAILED' ? 'danger' : 'informative'}>{statusNames[plan.status]}</Badge><span>{expanded === plan.id ? '收起' : '查看详情'}</span></button>
+            <button className="parameter-version-toggle" aria-expanded={expanded === plan.id} onClick={() => { setExpanded(expanded === plan.id ? '' : plan.id); setCompare('') }}><ActionIcons.ChevronRight20Regular /><strong>v{plan.revision} · {plan.changes.length} 项修改</strong><span>{plan.purpose === 'design' ? '结构候选' : '新工况'}</span><Badge appearance="outline" color={plan.status === 'VERIFIED' ? 'success' : plan.status === 'FAILED' ? 'danger' : 'informative'}>{statusNames[plan.status]}</Badge><span>{expanded === plan.id ? '收起' : '查看详情'}</span></button>
             <p className="parameter-version-meta">{plan.author}（记录人填写） · {new Date(plan.createdAt).toLocaleString('zh-CN')}</p><p>{plan.reason}</p>
             {plan.status === 'CHECKING' && <Spinner size="tiny" label="正在写入、保存并重新打开工程验证" />}
             {summary && <p className="parameter-outcome">求解：{summary.status} · 最高温度 {summary.tmaxC ?? '—'} °C · {summary.converged == null ? '收敛待验证' : summary.converged ? '已收敛' : '未收敛'}{plan.purpose === 'design' && summary.deltaC != null ? ` · 相对 Baseline ${summary.deltaC > 0 ? '+' : ''}${summary.deltaC.toFixed(2)} °C` : ''}{summary.error ? ` · ${summary.error}` : ''}</p>}
@@ -185,10 +186,10 @@ export function ParameterWorkspace({ task, onChanged, onOpenTask }: { task: Task
               <div className="parameter-actions">
                 {plan.status === 'VERIFIED' && <Button appearance="primary" icon={<Play20Regular />} disabled={!!busy || !!checking || task.executionStatus === 'RUNNING' || (plan.purpose === 'design' && !context.canOptimize)} onClick={() => void execute(plan)}>{busy === plan.id ? '启动中' : plan.purpose === 'design' ? `执行 v${plan.revision} 候选求解` : `创建并求解 v${plan.revision} 新工况`}</Button>}
                 <Button icon={<ArrowClockwise20Regular />} disabled={!!busy || plan.status === 'CHECKING'} onClick={() => copy(plan)}>复制为新版本</Button>
-                {plan.verifiedProjectSha256 && <Button as="a" href={`/api/tasks/${task.id}/parameter-plans/${plan.id}/project`} download>下载验证工程</Button>}
-                {plan.evidenceSha256 && <Button as="a" href={`/api/tasks/${task.id}/parameter-plans/${plan.id}/evidence`} download>下载验证证据</Button>}
+                {plan.verifiedProjectSha256 && <Button icon={<ActionIcons.ArrowDownload20Regular />} as="a" href={`/api/tasks/${task.id}/parameter-plans/${plan.id}/project`} download>下载验证工程</Button>}
+                {plan.evidenceSha256 && <Button icon={<ActionIcons.ArrowDownload20Regular />} as="a" href={`/api/tasks/${task.id}/parameter-plans/${plan.id}/evidence`} download>下载验证证据</Button>}
                 <Button icon={<ArrowDownload20Regular />} onClick={() => download({ plan, execution: summary }, `parameter-plan-v${plan.revision}.json`)}>导出此版本</Button>
-                {plan.executionTaskId && plan.executionTaskId !== task.id && <Button onClick={() => onOpenTask(plan.executionTaskId!)}>打开工况任务</Button>}
+                {plan.executionTaskId && plan.executionTaskId !== task.id && <Button icon={<ActionIcons.ChevronRight20Regular />} onClick={() => onOpenTask(plan.executionTaskId!)}>打开工况任务</Button>}
               </div>
               {plan.status === 'VERIFIED' && plan.purpose === 'design' && !context.canOptimize && <p className="parameter-message">结构候选需 Baseline 判定 FAIL 且本任务尚未执行过候选。验证记录仍会保留。</p>}
             </>}

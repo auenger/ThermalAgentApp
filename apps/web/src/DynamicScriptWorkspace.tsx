@@ -1,3 +1,4 @@
+import * as ActionIcons from '@fluentui/react-icons'
 import { ScriptIterationPanel } from './ScriptIterationPanel'
 import { useEffect, useState } from 'react'
 import { Button, Field, Input, Select } from '@fluentui/react-components'
@@ -99,13 +100,13 @@ export function DynamicScriptWorkspace({ taskId }: { taskId: string }) {
         </Select> : <Input type={spec.type === 'number' || spec.type === 'integer' ? 'number' : 'text'} value={values[name] ?? (spec.default === undefined ? '' : String(spec.default))} onChange={(_, data) => setValues(v => ({ ...v, [name]: data.value }))} min={spec.minimum} max={spec.maximum} step={spec.type === 'integer' ? 1 : 'any'} />}
       </Field>)}</div>
       <Field label="输入工程"><Select value={source} onChange={(_, data) => setSource(data.value)}><option value="">任务原始工程</option>{context?.runs.filter(run => run.status === 'SUCCEEDED' && run.evidence).map(run => <option key={run.id} value={run.evidence!.projectSha256}>脚本产物 · {new Date(run.startedAt).toLocaleString()}</option>)}</Select></Field>
-      <Button appearance="primary" disabled={pending || context?.busy || !context?.planConfirmed || !context.source || context.pendingEngineeringCleanup || !compatible} onClick={() => void run()}>在工程副本上执行</Button>
+      <Button icon={<ActionIcons.Play20Regular />} appearance="primary" disabled={pending || context?.busy || !context?.planConfirmed || !context.source || context.pendingEngineeringCleanup || !compatible} onClick={() => void run()}>在工程副本上执行</Button>
       {context?.aedtVersion && !compatible && <p>当前任务 AEDT 版本与该脚本声明不匹配。</p>}
     </>}
     {error && <p role="alert">{error}</p>}
     <ScriptIterationPanel taskId={taskId} script={script} values={values} />
     <h3>执行记录</h3>
-    <Button disabled={pending || context?.busy} onClick={() => void exportEvidence()}>校验并导出验收记录</Button>
+    <Button icon={<ActionIcons.ArrowDownload20Regular />} disabled={pending || context?.busy} onClick={() => void exportEvidence()}>校验并导出验收记录</Button>
     {!context?.runs.length && <p>尚无动态脚本执行记录。</p>}
     {context?.runs.slice().reverse().map(run => <article className="dynamic-script-run" key={run.id}>
       <strong>{scripts.find(item => item.id === run.scriptId)?.name ?? run.scriptId.slice(0, 12)} · {statusName[run.status] ?? run.status}</strong>
@@ -114,7 +115,7 @@ export function DynamicScriptWorkspace({ taskId }: { taskId: string }) {
       {run.evidence?.kind === 'test-double' && <p>测试替身记录，不代表真实 Icepak 验证。</p>}
       {run.error && <p role="alert">{run.error}</p>}
       {run.evidence && <details><summary>查看产物标识</summary><p>工程：<code>{run.evidence.projectSha256}</code></p><p>回执：<code>{run.evidence.artifactSha256}</code></p></details>}
-      {run.status === 'RUNNING' && <Button disabled={pending} onClick={() => void cancel(run.id)}>取消执行</Button>}
+      {run.status === 'RUNNING' && <Button icon={<ActionIcons.Dismiss20Regular />} disabled={pending} onClick={() => void cancel(run.id)}>取消执行</Button>}
     </article>)}
   </section>
 }

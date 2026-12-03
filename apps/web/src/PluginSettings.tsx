@@ -1,3 +1,5 @@
+import { FileUpload } from './FileUpload'
+import * as ActionIcons from '@fluentui/react-icons'
 import { useEffect, useState } from 'react'
 import { Button, Switch } from '@fluentui/react-components'
 
@@ -8,7 +10,7 @@ interface PluginStatus {
   runtimeRepairs?: Array<{ key: string; packageDigest: string; detectedAt: string; status: string; reason: string; error?: string }>
   automaticUpdates: boolean
   automaticRepairApply?: boolean
-  repairApplications?: Array<{ candidateId: string; state: string; admitted: boolean; receipts: Array<{ passed: boolean; checks: Array<{ name: string; passed: boolean; detail: string }> }> }>
+  repairApplications?: Array<{ candidateId: string; state: string; admitted: boolean; blockedReason?: string; receipts: Array<{ passed: boolean; checks: Array<{ name: string; passed: boolean; detail: string }> }> }>
   automaticRepair?: boolean
   executionEvidenceError?: string
   executionFailures?: Array<{ packageDigest: string; environmentDigest: string; method: string; code: string; detail: string; observedAt: string }>
@@ -84,6 +86,7 @@ export function PluginSettings() {
   return <section className="task-detail-section" id="plugin-runtime-settings">
     <h2>插件与自适应升级</h2>
     <p>按本机环境检查已信任的插件版本，在任务空闲时切换。已开始的工程作业会继续使用原版本。</p>
+    {error && <p role="alert">{error}</p>}
     <div className="model-file-actions">
       <Switch label="自动获取并选择兼容版本" checked={status?.automaticUpdates ?? false} disabled={policyBusy || !status}
         onChange={(_, data) => void action('policy', { automaticUpdates: data.checked })} />
@@ -91,15 +94,10 @@ export function PluginSettings() {
         onChange={(_, data) => void action('policy', { automaticRepair: data.checked })} />
       <Switch label="候选通过宿主验证后自动应用" checked={status?.automaticRepairApply ?? false} disabled={policyBusy || !status}
         onChange={(_, data) => void action('repair-application-policy', { enabled: data.checked })} />
-      <Button disabled={busy} onClick={() => void action('reconcile')}>{busy ? '正在处理…' : '立即检查环境与插件'}</Button>
+      <Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={busy} onClick={() => void action('reconcile')}>{busy ? '正在处理…' : '立即检查环境与插件'}</Button>
     </div>
     <p>模型修复需同时开启自动升级，会消耗已配置模型的额度。每个版本与环境组合自动投递一次，五分钟后发起取消；候选仍需隔离验证后才能启用。</p>
-    <label>导入工程验证配置（样例、允许的参数变化与求解预算）：<input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
-      const file = event.target.files?.[0]; event.target.value = ''
-      if (!file) return
-      if (file.size > 32 * 1024) { setError('工程验证配置超过 32 KiB'); return }
-      void file.text().then(text => action('engineering-policy', JSON.parse(text))).catch(() => setError('无法读取工程验证配置 JSON'))
-    }} /></label>
+
     {status?.executionEvidenceError && <p role="alert">业务故障记录失败，自动模型修复已暂停：{status.executionEvidenceError}</p>}
     {!!status?.executionFailures?.length && <details>
       <summary>业务兼容性故障（{status.executionFailures.length}）</summary>
@@ -124,29 +122,51 @@ export function PluginSettings() {
       {status.updates.sources.map(source => <div key={source.id}><p>{source.id} · 新包 {source.downloaded} · 本地已有 {source.cached}</p>
         {source.errors.map((detail, index) => <p key={index} role="alert">{detail}</p>)}</div>)}
     </div>}
-    <label>导入签名插件包 <input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
+    <details className="plugin-manual-import">
+      <summary>高级维护 · 手动导入<span className="disclosure-description">供管理员配置升级验证或手动安装插件，日常使用无需操作</span></summary>
+      <p>仅在维护人员提供配置文件或签名插件包时使用。CAD / AEDT 模型请在“任务 → 新建任务”中上传。</p>
+      <section className="manual-import-section" aria-label="插件升级验证配置">
+        <h3>配置插件升级验证</h3>
+        <p>告诉 App 用哪些样例工程检查新版插件，以及允许调整的参数和求解预算。用于判断插件升级是否可用，不会创建日常仿真任务。</p>
+    <label>工程验证配置（JSON，最大 32 KiB）<FileUpload aria-label="选择工程验证配置 JSON" accept=".json,application/json" disabled={busy} onChange={event => {
+      const file = event.target.files?.[0]; event.target.value = ''
+      if (!file) return
+      if (file.size > 32 * 1024) { setError('工程验证配置超过 32 KiB'); return }
+      void file.text().then(text => action('engineering-policy', JSON.parse(text))).catch(() => setError('无法读取工程验证配置 JSON'))
+    }} /></label>
+        <p className="manual-import-hint">请选择维护人员准备的 JSON 配置文件，不是 CAD 或 AEDT 工程本身。后续插件检查可能按配置运行样例求解，使用本机算力和求解许可证。</p>
+      </section>
+      <section className="manual-import-section" aria-label="手动安装插件">
+        <h3>手动安装或升级插件</h3>
+        <p>在离线部署或维护人员指定版本时，导入可信发布者提供的签名插件包。</p>
+    <label>签名插件包（JSON，最大 48 MiB）<FileUpload aria-label="选择签名插件包 JSON" accept=".json,application/json" disabled={busy} onChange={event => {
       const file = event.target.files?.[0]
       event.target.value = ''
       if (!file) return
       if (file.size > 48 * 1024 * 1024) { setError('插件包超过 48 MiB'); return }
       void file.text().then(text => action('install', JSON.parse(text))).catch(() => setError('无法读取插件包 JSON'))
     }} /></label>
-    <p>发布者须由本机管理员预先配置。导入后检查可触发已授权的工程样例求解验证；通过对应验证后才会启用候选。</p>
+        <p className="manual-import-hint">发布者须由本机管理员预先配置。选中文件后即开始导入；签名与对应验证通过后，候选版本才可启用。已有工程作业继续使用原版本。</p>
+      </section>
+    </details>
     {status?.releases.releases.map(release => <p key={release.digest}>受信发布者：{release.publisherId} · {release.id} · {status.active[release.id]?.current === release.digest ? '当前使用' : '已登记候选'}</p>)}
     {status?.releases.errors.map((detail, index) => <p key={index} role="alert">{detail}</p>)}
     {!!status?.repairCandidates?.candidates.length && <details>
       <summary>修复候选（{status.repairCandidates.candidates.length}）</summary>
       <p>候选应用前会核对基础版本与环境，并执行宿主验证；Icepak 需要已配置的 Windows 工程样例和求解预算。验证失败不会作为可用版本启用。</p>
-      {status.repairCandidates.candidates.map(candidate => <details key={candidate.id}>
-        <summary>{names[candidate.pluginId] ?? candidate.pluginId} v{candidate.version} · {({ active: '已启用', pending: '待应用', failed: '验证失败', 'awaiting-validation': '等待宿主验证' } as Record<string, string>)[status.repairApplications?.find(item => item.candidateId === candidate.id)?.state ?? 'pending']}</summary>
+      {status.repairCandidates.candidates.map(candidate => {
+        const application = status.repairApplications?.find(item => item.candidateId === candidate.id)
+        return <details key={candidate.id}>
+        <summary>{names[candidate.pluginId] ?? candidate.pluginId} v{candidate.version} · {({ active: '已启用', stale: '基础版本已过期', pending: '待应用', failed: '验证失败', 'awaiting-validation': '等待宿主验证' } as Record<string, string>)[application?.state ?? 'pending']}</summary>
         <div style={{ overflowWrap: 'anywhere' }}>
           <p>{candidate.reason}</p>
-          <Button disabled={busy || !status.automaticUpdates || status.repairApplications?.some(item => item.candidateId === candidate.id && item.admitted)} onClick={() => void action('apply-repair', { candidateId: candidate.id })}>验证并应用此修复</Button>
-          {status.repairApplications?.find(item => item.candidateId === candidate.id)?.receipts.map((receipt, index) => <div key={index}>{receipt.checks.map(check => <p key={check.name}>{check.passed ? '通过' : '失败'} · {check.name}：{check.detail}</p>)}</div>)}
+          {application?.blockedReason && <p role="alert">{application.blockedReason}</p>}
+          <Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={busy || !status.automaticUpdates || application?.admitted || !!application?.blockedReason} onClick={() => void action('apply-repair', { candidateId: candidate.id })}>验证并应用此修复</Button>
+          {application?.receipts.map((receipt, index) => <div key={index}>{receipt.checks.map(check => <p key={check.name}>{check.passed ? '通过' : '失败'} · {check.name}：{check.detail}</p>)}</div>)}
           <p>提交时间：{new Date(candidate.createdAt).toLocaleString()}<br />基础插件：{candidate.basePackageDigest}<br />证据环境：{candidate.environmentDigest}</p>
           <ul>{candidate.changes.map(change => <li key={change.path}>{change.sha256 ? '修改或新增' : '删除'}：{change.path}</li>)}</ul>
         </div>
-      </details>)}
+      </details>})}
     </details>}
     {status?.repairCandidates?.errors.map((detail, index) => <p key={index} role="alert">修复候选读取失败：{detail}</p>)}
     {status?.runtimeStorage?.checkedAt && <details>
@@ -211,12 +231,11 @@ export function PluginSettings() {
           })}
         </details>}
         <div className="model-file-actions">
-          <Button disabled={busy || runtime.busy || !active?.previous} onClick={() => void action('rollback', { id: runtime.id })}>回退并保持上一版本</Button>
-          {status.held[runtime.id] && <Button disabled={busy} onClick={() => void action('resume', { id: runtime.id })}>恢复版本自动选择</Button>}
+          <Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={busy || runtime.busy || !active?.previous} onClick={() => void action('rollback', { id: runtime.id })}>回退并保持上一版本</Button>
+          {status.held[runtime.id] && <Button icon={<ActionIcons.ArrowClockwise20Regular />} disabled={busy} onClick={() => void action('resume', { id: runtime.id })}>恢复版本自动选择</Button>}
         </div>
       </div>
     })}
     <p>环境与插件启动检查不代表工程通过或求解许可证可用。插件来源：App 内置插件及已配置发布者的签名包。</p>
-    {error && <p role="alert">{error}</p>}
   </section>
 }
