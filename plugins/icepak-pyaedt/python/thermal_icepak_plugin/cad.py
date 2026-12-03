@@ -148,11 +148,20 @@ def inspect_cad(*, source_path: str, source_sha256: str, inspection_id: str, out
         artifacts = [{"role": "IMPORTED_PROJECT", "path": str(working)},
                      {"role": "OBJECT_CATALOG", "path": json_file(run_dir / "objects.json", catalog)}]
         preview = run_dir / "preview.jpg"
+        preview_available = False
         try:
             ipk.export_design_preview_to_jpg(str(preview))
-            if preview.is_file():
-                artifacts.append({"role": "PREVIEW", "path": str(preview)})
+            # Non-graphical AEDT can report success while writing an empty JPEG.
+            preview_available = preview.is_file() and preview.stat().st_size > 0
         except Exception:
+            preview_available = False
+        if preview_available:
+            artifacts.append({"role": "PREVIEW", "path": str(preview)})
+        else:
+            try:
+                preview.unlink()
+            except OSError:
+                pass
             catalog["diagnostics"].append({"code": "PREVIEW_UNAVAILABLE", "severity": "INFO", "message": "当前环境无法导出预览，可下载工程查看。"})
             json_file(run_dir / "objects.json", catalog)
         _report(progress, "cad_saved")

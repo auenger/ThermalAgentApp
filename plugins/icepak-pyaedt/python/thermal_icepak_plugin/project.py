@@ -7,6 +7,7 @@ desktop application's local Core.
 
 from __future__ import annotations
 
+import json
 import hashlib
 import math
 import os
@@ -208,6 +209,47 @@ def _fan_provider(component: Any) -> Mapping[str, Any]:
     if provider is None:
         provider = getattr(component, "props", {}).get("NativeComponentDefinitionProvider", {})
     return provider
+
+
+def read_fan_snapshot(ipk: Any, setup: str | None, phase: str) -> dict[str, Any]:
+    """Read live fan definitions; property evidence is not evidence of airflow."""
+    fans = []
+    warnings = []
+    for source in ("native_components", "boundaries"):
+        try:
+            collection = getattr(ipk, source)
+            entries = list(collection.items()) if source == "native_components" else [
+                (b.name, b) for b in collection]
+        except Exception as exc:
+            warnings.append(f"{source} 清单读取失败：{exc}")
+            continue
+        for name, component in entries:
+            try:
+                props = _fan_provider(component) if source == "native_components" else component.props
+                kind = props.get("Type", getattr(component, "type", ""))
+                if "fan" not in str(kind).lower():
+                    continue
+                fans.append({"name": str(name), "source": source,
+                             "properties": _json_safe(dict(props))})
+            except Exception as exc:
+                warnings.append(f"{name} 属性读取失败：{exc}")
+    flow = None
+    if setup:
+        try:
+            flow = _json_safe(ipk.get_setup(setup).props.get("Include Flow"))
+            if flow is None:
+                warnings.append("流动求解开关未读到")
+            elif flow is False or str(flow).lower() in {"false", "0"}:
+                warnings.append("流动求解未启用")
+        except Exception as exc:
+            warnings.append(f"流动求解设置读取失败：{exc}")
+    if not fans:
+        warnings.append("未识别到支持的风扇定义；CAD 风扇外形不代表已配置风扇驱动")
+    return {"phase": phase, "capturedAt": datetime.now(timezone.utc).isoformat(),
+            "setup": setup, "status": "PARTIAL" if warnings else "READ",
+            "includeFlow": flow, "fans": fans, "warnings": warnings,
+            "airflowVerified": False,
+            "note": "仅为属性读取；尚未通过风量、压差或流向确认风扇实际效果"}
 
 
 def _scale_values(values: list[Any], factor: float) -> list[str]:
@@ -518,6 +560,7 @@ def run_project_operation(
             result["fanAction"] = apply_fan_speed_ratio(ipk, fan_speed_ratio)
             return result
         if mode == "inspect":
+            result["fanDiagnostics"] = {"inspection": read_fan_snapshot(ipk, setup or next(iter(project["setups"]), None), "inspection")}
             return result
 
         selected_setup = setup or (project["setups"][0] if project["setups"] else None)
@@ -527,9 +570,18 @@ def run_project_operation(
             result["fanAction"] = apply_fan_speed_ratio(ipk, fan_speed_ratio)
         _configure_flow_criterion(ipk, selected_setup, flow_convergence_criterion)
         _report(progress, "flow_criterion_configured")
+        result["fanDiagnostics"] = {"beforeSolve": read_fan_snapshot(ipk, selected_setup, "beforeSolve")}
+        fan_evidence = run_dir / "fan-diagnostics.json"
+        fan_evidence.write_text(json.dumps(result["fanDiagnostics"], ensure_ascii=False, indent=2), encoding="utf-8")
         started = time.time()
         _report(progress, "solving")
-        succeeded = bool(ipk.analyze_setup(name=selected_setup, cores=cores, blocking=True))
+        try:
+            succeeded = bool(ipk.analyze_setup(name=selected_setup, cores=cores, blocking=True))
+        finally:
+            result["fanDiagnostics"]["afterSolve"] = read_fan_snapshot(ipk, selected_setup, "afterSolve")
+            result["fanDiagnostics"]["propertiesChanged"] = (
+                result["fanDiagnostics"]["beforeSolve"]["fans"] != result["fanDiagnostics"]["afterSolve"]["fans"])
+            fan_evidence.write_text(json.dumps(result["fanDiagnostics"], ensure_ascii=False, indent=2), encoding="utf-8")
         finished = time.time()
         _report(progress, "solve_completed")
         if not succeeded:
@@ -571,6 +623,26 @@ def run_project_operation(
                 min_improvement_c=min_improvement_c,
             )
         return result
+    except Exception as error:
+        # Capture desktop messages while the session is still alive. Diagnostics must
+        # never replace the original solver exception.
+        try:
+            messages = []
+            message_error = None
+            if ipk is not None:
+                try:
+                    messages = list(ipk.odesktop.GetMessages("", "", 0))
+                except Exception as capture_error:
+                    message_error = str(capture_error)
+            (run_dir / "failure.json").write_text(json.dumps({
+                "errorType": type(error).__name__, "message": str(error),
+                "setup": setup, "desktopMessages": messages,
+                "messageCaptureError": message_error,
+                "fanDiagnostics": locals().get("result", {}).get("fanDiagnostics"),
+            }, ensure_ascii=False, default=str, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+        raise
     finally:
         if ipk is not None:
             try:

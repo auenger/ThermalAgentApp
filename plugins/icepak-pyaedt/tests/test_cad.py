@@ -8,11 +8,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from thermal_icepak_plugin.cad import inspect_cad, ModelPreparationError
 from thermal_icepak_plugin.model_preparation import prepare_model
-from thermal_icepak_plugin.model_validation import validate_model
+from thermal_icepak_plugin.model_validation import validate_model, assigned_names
 from thermal_icepak_plugin.__main__ import handle_request
 
 
@@ -143,12 +144,55 @@ class CadPreparationTests(unittest.TestCase):
         return generated, result["catalog"], spec
     def validated(self, generated, catalog, spec):
         return validate_model(project_path=generated["projectPath"], project_sha256=digest(generated["projectPath"]), catalog=catalog, spec=spec, spec_sha256="a"*64, output_dir=str(self.root / "validate"), icepak_factory=Fake)
+    def test_persisted_entity_ids_names_and_invalid_bindings(self):
+        class Entities:
+            object_names = ["CPU", "Sink"]
+            def __getitem__(self, name):
+                return SimpleNamespace(id={"CPU": 9306, "Sink": 1018}[name])
+        ipk = SimpleNamespace(modeler=Entities())
+        for value in (9306, [9306], "CPU", ["CPU"], [9306, "CPU"]):
+            self.assertEqual(assigned_names(ipk, value), {"CPU"})
+        self.assertEqual(assigned_names(ipk, [9306, 1018]), {"CPU", "Sink"})
+        for value in ([999], [True], ["missing"]):
+            with self.assertRaises(ModelPreparationError): assigned_names(ipk, value)
+
     def test_import_preserves_source_and_returns_geometry_catalog_without_solver(self):
         original = self.source.read_bytes(); result = self.imported()
         self.assertEqual(self.source.read_bytes(), original)
         self.assertEqual({o["name"] for o in result["catalog"]["objects"]}, {"CPU", "Sink"})
         self.assertEqual(result["catalog"]["units"], "mm")
         self.assertTrue(Fake.instances[-1].closed and Fake.instances[-1].released)
+
+    def test_missing_empty_or_failed_preview_is_optional_and_catalogs_agree(self):
+        def exporter(mode):
+            def export(_ipk, path):
+                if mode != 'missing':
+                    Path(path).write_bytes(b'' if mode == 'empty' else b'partial-image')
+                if mode == 'exception':
+                    raise RuntimeError('preview unavailable')
+                return True  # AEDT may claim success even for an empty JPEG.
+            return export
+        for mode in ('missing', 'empty', 'exception'):
+            with self.subTest(mode=mode), patch.object(Fake, 'export_design_preview_to_jpg', exporter(mode)):
+                output = self.root / mode
+                result = inspect_cad(source_path=str(self.source), source_sha256=digest(self.source), inspection_id='a',
+                    output_dir=str(output), version='2024.2', icepak_factory=Fake)
+                self.assertEqual(result['status'], 'ok')
+                self.assertNotIn('PREVIEW', {item['role'] for item in result['artifacts']})
+                self.assertFalse((output / 'preview.jpg').exists())
+                self.assertEqual([d['code'] for d in result['catalog']['diagnostics']].count('PREVIEW_UNAVAILABLE'), 1)
+                self.assertEqual(json.loads((output / 'objects.json').read_text(encoding='utf-8')), result['catalog'])
+                self.assertEqual(json.loads((output / 'inspection.json').read_text(encoding='utf-8'))['catalog'], result['catalog'])
+
+    def test_nonempty_preview_is_registered_without_unavailable_diagnostic(self):
+        def export(_ipk, path):
+            Path(path).write_bytes(b'preview-image')
+            return True
+        with patch.object(Fake, 'export_design_preview_to_jpg', export):
+            result = self.imported()
+        preview = next(item for item in result['artifacts'] if item['role'] == 'PREVIEW')
+        self.assertEqual(Path(preview['path']).read_bytes(), b'preview-image')
+        self.assertNotIn('PREVIEW_UNAVAILABLE', {d['code'] for d in result['catalog']['diagnostics']})
     def test_equivalent_version_formats_return_canonical_environment_through_roundtrip(self):
         from unittest.mock import patch
         for raw in ("2024.2", "2024 R2", "ANSYSEM_ROOT242"):
@@ -180,11 +224,30 @@ class CadPreparationTests(unittest.TestCase):
         self.assertEqual(result["validation"]["actual"]["meshLevel"], 4)
         self.assertEqual(len(Fake.instances), 3)
         self.assertEqual(Path(generated["projectPath"]).read_bytes(), original)
-    def test_persisted_wrong_material_is_rejected_even_with_valid_input_hash(self):
+    def test_persisted_wrong_material_warns_and_allows_mesh(self):
         generated, catalog, spec = self.generated()
         path = Path(generated["projectPath"]); state = json.loads(path.read_text()); state["objects"]["CPU"]["material"] = "copper"; path.write_text(json.dumps(state))
-        with self.assertRaisesRegex(ModelPreparationError, "材料不一致"): self.validated(generated, catalog, spec)
+        result = self.validated(generated, catalog, spec)
+        self.assertTrue(result["validation"]["meshGenerated"])
+        self.assertFalse(result["validation"]["readbackVerified"])
+        self.assertIn("材料不一致", result["validation"]["warnings"][0]["message"])
+        self.assertNotIn("persistedModelSpec", result["validation"]["checks"])
         self.assertTrue(Fake.instances[-1].released)
+    def test_missing_numeric_readback_warns_with_parameter_and_still_meshes(self):
+        generated, catalog, spec = self.generated()
+        with patch("thermal_icepak_plugin.model_validation.verify_persisted_model") as readback:
+            from thermal_icepak_plugin.model_validation import close_number
+            try:
+                close_number(None, 25, "CPU 功率", "W")
+            except ModelPreparationError as exc:
+                readback.side_effect = exc
+            result = self.validated(generated, catalog, spec)
+        warning = result["validation"]["warnings"][0]["message"]
+        self.assertIn("CPU 功率", warning)
+        self.assertIn("25W", warning)
+        self.assertIn("None", warning)
+        self.assertTrue(result["validation"]["meshGenerated"])
+
     def test_missing_confirmation_prevents_any_aedt_mutation(self):
         imported = self.imported(); spec = confirmed_spec(imported["catalog"]); spec["objects"][0]["material"]["confirmed"] = False
         with self.assertRaisesRegex(ModelPreparationError, "材料"):

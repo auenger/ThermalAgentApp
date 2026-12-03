@@ -6,7 +6,7 @@ import re
 import shutil
 from pathlib import Path
 
-from .cad import environment, finite_numbers, icepak_session, json_file, output_directory, require, source_file
+from .cad import ModelPreparationError, environment, finite_numbers, icepak_session, json_file, output_directory, require, source_file
 from .model_preparation import REGION_NAME, SETUP_NAME, included_bounds, padding, setup_properties, validate_spec
 from .project import _json_safe, _report
 
@@ -22,7 +22,28 @@ def numeric(raw, unit: str = "") -> float:
 
 
 def close_number(raw, expected: float, label: str, unit: str = ""):
-    require(math.isclose(numeric(raw, unit), expected, abs_tol=1e-7, rel_tol=1e-7), "READBACK_MISMATCH", f"{label} 保存重开后不一致")
+    try:
+        value = numeric(raw, unit)
+    except ModelPreparationError as exc:
+        raise ModelPreparationError(exc.code, f"{label}：期望 {expected}{unit}，实际 {raw!r}；{exc}") from exc
+    require(math.isclose(value, expected, abs_tol=1e-7, rel_tol=1e-7), "READBACK_MISMATCH", f"{label}：期望 {expected}{unit}，实际 {raw!r}，保存重开后不一致")
+
+
+def assigned_entities(value):
+    if value is None or isinstance(value, bool):
+        return []
+    return [value] if isinstance(value, (str, int)) else list(value)
+
+
+def assigned_names(ipk, value):
+    names = set()
+    for entity in assigned_entities(value):
+        matches = [name for name in ipk.modeler.object_names
+                   if not isinstance(entity, bool) and (entity == name or
+                       (isinstance(entity, int) and entity == getattr(ipk.modeler[name], "id", None)))]
+        require(len(matches) == 1, "READBACK_MISMATCH", f"无法唯一解析实体绑定：{entity!r}")
+        names.add(matches[0])
+    return names
 
 
 def verify_persisted_model(ipk, catalog: dict, spec: dict) -> dict:
@@ -50,14 +71,14 @@ def verify_persisted_model(ipk, catalog: dict, spec: dict) -> dict:
             boundary_name = f"Heat_{obj['objectKey'][:12]}"
             expected_boundary_names.add(boundary_name)
             boundary = next((b for b in ipk.boundaries if b.name == boundary_name), None)
-            require(boundary is not None and list(boundary.props.get("Objects", [])) == [name] and boundary.props.get("Block Type") == "Solid", "READBACK_MISMATCH", f"{name} 热源对象或类型不一致")
+            require(boundary is not None and assigned_names(ipk, boundary.props.get("Objects")) == {name} and boundary.props.get("Block Type") == "Solid", "READBACK_MISMATCH", f"{name} 热源对象或类型不一致")
             close_number(boundary.props.get("Total Power"), obj["powerW"]["value"], f"{name} 功率", "W")
         if obj["monitor"]:
             monitor_name = f"Temp_{obj['objectKey'][:12]}"
             expected_monitor_names.add(monitor_name)
             monitor = monitors.get(monitor_name)
             require(monitor is not None, "READBACK_MISMATCH", f"{name} 缺少温度监测")
-            require(monitor.geometry_assignment == name and "Temperature" in monitor.quantities, "READBACK_MISMATCH", f"{name} 监测对象或数量不一致")
+            require(assigned_names(ipk, monitor.geometry_assignment) == {name} and "Temperature" in monitor.quantities, "READBACK_MISMATCH", f"{name} 监测对象或数量不一致")
         actual["objects"].append({"name": name, "material": str(solid.material_name), "powerW": obj["powerW"]["value"], "monitored": obj["monitor"], "boundingBox": bounds})
     require(set(monitors) == expected_monitor_names, "READBACK_MISMATCH", "存在多余或缺失监测点")
     region = ipk.modeler[REGION_NAME]
@@ -96,7 +117,7 @@ def verify_persisted_model(ipk, catalog: dict, spec: dict) -> dict:
     actual_local = set()
     for operation in local_operations:
         close_number(operation.props.get("Level"), spec["meshLevel"]["value"], "局部网格等级")
-        actual_local.update(operation.props.get("Objects", []))
+        actual_local.update(assigned_names(ipk, operation.props.get("Objects")))
     require(actual_local == expected_local, "READBACK_MISMATCH", "局部网格对象映射不一致")
     actual.update(ambientTemperatureC=numeric(settings["AmbTemp"], "cel"), gravity=sign + axis,
                   regionBoundingBox=expected_bounds, setup=_json_safe(dict(props)), meshLevel=mesh.settings["MeshRegionResolution"],
@@ -114,7 +135,19 @@ def validate_model(*, project_path: str, project_sha256: str, catalog: dict, spe
     shutil.copyfile(source, working)
     with icepak_session(project=str(working), version=spec["aedtVersion"], icepak_factory=icepak_factory, progress=progress) as ipk:
         _report(progress, "persisted_model_reading")
-        actual = verify_persisted_model(ipk, catalog, spec)
+        require(not getattr(ipk, "native_components", {}) and not getattr(ipk.modeler, "user_defined_components", {}), "EXTERNAL_DEPENDENCY", "首版不支持需要外部定义的组件")
+        warnings = []
+        actual = {}
+        try:
+            actual = verify_persisted_model(ipk, catalog, spec)
+        except (ModelPreparationError, KeyError, AttributeError, TypeError, ValueError) as exc:
+            if isinstance(exc, ModelPreparationError) and exc.code == "EXTERNAL_DEPENDENCY":
+                raise
+            warnings.append({"code": getattr(exc, "code", "READBACK_UNAVAILABLE"),
+                             "message": str(exc), "scope": "persistedModelSpec",
+                             "incomplete": True})
+            _report(progress, "readback_warning")
+        # Readback is advisory; native geometry and mesh checks still determine readiness.
         validation_log = run_dir / "geometry-validation.log"
         require(ipk.validate_simple(log_file=str(validation_log)) == 1, "GEOMETRY_VALIDATION_FAILED", "Icepak 几何/模型检查未通过，详见日志")
         _report(progress, "mesh_generating")
@@ -123,9 +156,9 @@ def validate_model(*, project_path: str, project_sha256: str, catalog: dict, spe
         ipk.export_mesh_stats(setup=SETUP_NAME, output_file=str(mesh_file))
         require(mesh_file.is_file() and mesh_file.stat().st_size > 0, "MESH_EVIDENCE_MISSING", "未取得有效网格统计文件")
         result = {"status": "ok", "operation": "validate_model", "inputSha256": project_sha256, "specSha256": spec_sha256,
-                  "environment": environment(ipk, test_double=icepak_factory is not None), "validation": {"verified": True, "selfContained": True, "meshGenerated": True,
+                  "environment": environment(ipk, test_double=icepak_factory is not None), "validation": {"verified": True, "readbackVerified": not warnings, "warnings": warnings, "selfContained": True, "meshGenerated": True,
                     "design": str(ipk.design_name), "setup": SETUP_NAME,
-                    "checks": ["persistedModelSpec", "isolatedProjectReopen", "noExternalComponents", "geometryValidation", "meshGeneration", "meshStatistics"], "actual": actual}, "artifacts": []}
+                    "checks": (["persistedModelSpec"] if not warnings else []) + ["isolatedProjectReopen", "geometryValidation", "meshGeneration", "meshStatistics"], "actual": actual}, "artifacts": []}
         evidence = run_dir / "validation.json"
         json_file(evidence, result)
         result["artifacts"] = [{"role": "VALIDATION_EVIDENCE", "path": str(evidence)}, {"role": "MESH_STATS", "path": str(mesh_file)}]

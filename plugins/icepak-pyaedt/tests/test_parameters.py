@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from test_plugin import _FakeIcepak, _Fan, _Named
 from thermal_icepak_plugin.parameters import discover_parameters, validate_changes, apply_changes, verify_changes, create_default_registry
@@ -41,7 +42,7 @@ class Modeler:
     object_names = ['Sink', 'Air']
 
     def __init__(self):
-        self.objects = {'Sink': SimpleNamespace(material_name='aluminum', is3d=True), 'Air': SimpleNamespace(material_name='air', is3d=True)}
+        self.objects = {'Sink': SimpleNamespace(material_name='aluminum', object_type='Solid'), 'Air': SimpleNamespace(material_name='air', object_type='Solid')}
 
     def __getitem__(self, name):
         return self.objects[name]
@@ -215,6 +216,37 @@ class ParameterTests(unittest.TestCase):
     def test_inventory_excludes_expressions_locked_unused_and_air_objects(self):
         ids = {p['id'] for p in discover_parameters(PersistedIcepak())}
         self.assertEqual(ids, {'variable:FinGap', 'variable:$Power', 'material:Sink', 'boundary-power:CPU', 'fan:Fan1', 'fan:Fan2'})
+
+    def test_native_fan_sheets_and_missing_materials_do_not_invalidate_catalog(self):
+        ipk = PersistedIcepak()
+        ipk.modeler.objects.update({
+            'Native_Fan_Surface': SimpleNamespace(material_name='', object_type='Sheet'),
+            'CopperSheet': SimpleNamespace(material_name='copper', object_type='Sheet'),
+            'Line': SimpleNamespace(material_name='copper', object_type='Line'),
+            'Unknown': SimpleNamespace(material_name='copper'),
+            'EmptySolid': SimpleNamespace(material_name='', object_type='Solid'),
+            'NoneSolid': SimpleNamespace(material_name=None, object_type='Solid'),
+            'Water': SimpleNamespace(material_name='water', object_type='Solid'),
+        })
+        ipk.modeler.object_names = list(ipk.modeler.objects)
+        ipk.materials.liquids = ['water']
+        catalog = discover_parameters(ipk)
+        self.assertEqual([p['target'] for p in catalog if p['adapter'] == 'material'], ['Sink'])
+        self.assertIn('fan:Fan1', {p['id'] for p in catalog})
+
+    def test_material_write_rechecks_object_type_before_calling_aedt(self):
+        ipk = PersistedIcepak()
+        edit = change(ipk, 'material:Sink', 'copper')
+        ipk.modeler['Sink'].object_type = 'Sheet'
+        ipk.assign_material = Mock(side_effect=AssertionError('unsafe material API called'))
+        # Stale UI edits are rejected during rediscovery before any batch write.
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            apply_changes(ipk, [change(ipk, 'variable:FinGap', '1mm'), edit])
+        self.assertEqual(ipk.variable_manager.writes, [])
+        # Also protect direct adapter invocation and changes after validation.
+        with self.assertRaisesRegex(ValueError, 'Solid'):
+            create_default_registry().get('material').apply(ipk, edit['parameter'], 'copper')
+        ipk.assign_material.assert_not_called()
 
     def test_prepared_project_solve_compares_against_original_baseline(self):
         with tempfile.TemporaryDirectory() as root:

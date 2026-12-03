@@ -1,7 +1,7 @@
 {
   "id": "icepak-pyaedt",
   "name": "ANSYS Icepak / PyAEDT",
-  "version": "0.3.1",
+  "version": "0.3.9",
   "protocolVersion": "1.0.0",
   "entrypoint": ["python", "-m", "thermal_icepak_plugin"],
   "platforms": ["win32"],

@@ -161,6 +161,11 @@ def preload_engineering(request, progress):
 
 def main() -> int:
     """Read requests until stdin closes and emit exactly one response per input line."""
+    # The host speaks UTF-8 even when Windows uses a legacy console code page.
+    # Configure before the first read; library imports must not alter callers' IO.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     managed = os.environ.get("THERMAL_ICEPAK_MANAGED_ONESHOT") == "1"
     control = None
     protocol_output = sys.stdout

@@ -53,8 +53,10 @@ def _discover_builtin(ipk: Any, kind: str) -> list[dict]:
     for name in (getattr(modeler, "object_names", []) if kind == "material" else []):
         try:
             obj = modeler[name]
-            current = str(obj.material_name)
-            if choices and bool(getattr(obj, "is3d", True)) and current.lower() not in {"air", "vacuum"}:
+            if getattr(obj, "object_type", None) != "Solid":
+                continue
+            current = obj.material_name
+            if choices and isinstance(current, str) and current.strip() and current.lower() not in fluids:
                 parameters.append(_descriptor("material", name, current, "", "design", choices=choices))
         except Exception:
             continue
@@ -165,6 +167,8 @@ def _write_variable(ipk: Any, parameter: dict, value: str) -> dict:
 
 
 def _write_material(ipk: Any, parameter: dict, value: str) -> dict:
+    if getattr(ipk.modeler[parameter["target"]], "object_type", None) != "Solid":
+        raise ValueError(f"material edits require a Solid object: {parameter['target']}")
     if ipk.assign_material(parameter["target"], value) is False:
         raise RuntimeError(f"material update failed: {parameter['target']}")
     return {}
