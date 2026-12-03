@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "contextKind": "CAD_OBJECT_DRAFT",
+  "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+  "inspectionId": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b",
+  "sourceSha256": "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+  "catalogSha256": "24c618976906db3906d174a8051fd3436f3f2f176c2722973744a220d1e3202a",
+  "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU",
+  "displaySelection": null,
+  "units": "mm",
+  "geometry": {
+    "key": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU",
+    "name": "CPU",
+    "type": "Solid",
+    "boundingBox": [
+      10,
+      10,
+      0,
+      20,
+      20,
+      2
+    ],
+    "volume": 200,
+    "materialName": null
+  },
+  "configuration": {
+    "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU",
+    "included": true,
+    "role": "HEAT_SOURCE",
+    "material": {
+      "value": "silicon",
+      "source": "USER_INPUT",
+      "reference": "可视化配置",
+      "confirmed": true
+    },
+    "powerW": {
+      "value": 10,
+      "source": "USER_INPUT",
+      "reference": "可视化配置",
+      "confirmed": true
+    },
+    "monitor": true,
+    "exclusionReason": ""
+  },
+  "configurationState": "EDITABLE_DRAFT",
+  "persistedDraftVersion": 1,
+  "evidenceKind": "TEST_DOUBLE",
+  "note": "选中对象与当前可编辑配置；不是求解证据或已批准修改。使用前须重新核对任务、导入和目录身份。"
+}

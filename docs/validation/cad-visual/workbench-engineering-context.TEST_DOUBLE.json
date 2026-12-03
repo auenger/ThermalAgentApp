@@ -1,0 +1,218 @@
+{
+  "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+  "cleanAfterReload": "热参数已保存 · v1",
+  "visualChangesKeepThermalDraftSaved": true,
+  "concurrentDraftConflictResolved": true,
+  "preparation": {
+    "id": "256e9961-6cc7-4570-91be-b2f0f9fa0e2b",
+    "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+    "revision": 1,
+    "inspectionId": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b",
+    "spec": {
+      "schemaVersion": 1,
+      "templateId": "steady-natural-convection-v1",
+      "templateVersion": 1,
+      "sourceSha256": "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+      "inspectionId": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b",
+      "catalogSha256": "24c618976906db3906d174a8051fd3436f3f2f176c2722973744a220d1e3202a",
+      "aedtVersion": "2024.2",
+      "units": "mm",
+      "dimensionsConfirmed": true,
+      "objects": [
+        {
+          "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU",
+          "included": true,
+          "role": "HEAT_SOURCE",
+          "material": {
+            "value": "silicon",
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": true
+          },
+          "powerW": {
+            "value": 10,
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": true
+          },
+          "monitor": true,
+          "exclusionReason": ""
+        },
+        {
+          "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:Sink",
+          "included": true,
+          "role": "HEATSINK",
+          "material": {
+            "value": "aluminum",
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": true
+          },
+          "powerW": {
+            "value": 0,
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": false
+          },
+          "monitor": true,
+          "exclusionReason": ""
+        }
+      ],
+      "ambientTemperatureC": {
+        "value": 25,
+        "source": "USER_INPUT",
+        "reference": "App 表单",
+        "confirmed": true
+      },
+      "gravity": {
+        "value": "-Z",
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "regionPaddingPercent": {
+        "value": 100,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "regionMinPaddingMm": {
+        "value": 20,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "meshLevel": {
+        "value": 3,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "maxIterations": {
+        "value": 500,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "flowConvergence": {
+        "value": 0.001,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "energyConvergence": {
+        "value": 1e-7,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "targetTmaxC": 85,
+      "assumptionsConfirmed": true,
+      "contactNotes": "CPU 与散热器直接接触，保留几何间隙，无导热垫。",
+      "author": "可视化验收",
+      "reason": "本地正常流程验证，真实 STEP，TEST_DOUBLE 求解器。 并行编辑核对。"
+    },
+    "specSha256": "f6f8d192c0eadb146970f3eae57d35deedf7801df138da3589e7e3e986b0bced",
+    "status": "VERIFIED",
+    "projectSha256": "040095622dbe1d687262768b896153b2fd22250b7b9113381ac5886cb2bf5fe9",
+    "validationSha256": "233a12fb270a7aa729a02fc480a7bf49e6b1ff168476c4854e4a184c761b8e6b",
+    "createdAt": "2026-10-30T03:43:54.353Z",
+    "updatedAt": "2026-10-30T03:43:55.234Z",
+    "validatedDesign": "IcepakDesign1",
+    "validatedSetup": "ThermalBaseline"
+  },
+  "visualContext": {
+    "schemaVersion": 1,
+    "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+    "preparationId": "256e9961-6cc7-4570-91be-b2f0f9fa0e2b",
+    "draftVersion": 3,
+    "specSha256": "f6f8d192c0eadb146970f3eae57d35deedf7801df138da3589e7e3e986b0bced",
+    "evidenceKind": "USER_CONFIRMED_DISPLAY_CONTEXT",
+    "visualState": {
+      "schemaVersion": 1,
+      "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+      "inspectionId": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b",
+      "sourceSha256": "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+      "catalogSha256": "24c618976906db3906d174a8051fd3436f3f2f176c2722973744a220d1e3202a",
+      "sceneDigest": "05ba3ca2f2bf826c385e26f5b24625607654a604b65fcb3aa63f7d8d10f15bc9",
+      "importerVersion": "occt-import-js/0.0.23",
+      "displaySchemaVersion": 2,
+      "meshCatalog": [
+        {
+          "id": "root/0/mesh-0:f99e0008b528add35fb9c8f58e73f66439b568d8b5809bdb18a4b6fb943ac81e",
+          "name": "CPU",
+          "bounds": [
+            10,
+            10,
+            0,
+            20,
+            20,
+            2
+          ]
+        },
+        {
+          "id": "root/1/mesh-0:3c484e98bad3150626c6aa21e63df7e918af656118ab265d9459af69cd3e0a33",
+          "name": "HeatSink",
+          "bounds": [
+            0,
+            0,
+            2,
+            30,
+            30,
+            20
+          ]
+        }
+      ],
+      "bindings": [
+        {
+          "meshId": "root/0/mesh-0:f99e0008b528add35fb9c8f58e73f66439b568d8b5809bdb18a4b6fb943ac81e",
+          "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU",
+          "confirmation": "USER_CONFIRMED",
+          "confirmedBy": "本机工程师",
+          "confirmedAt": "2026-10-30T03:33:40.984Z"
+        },
+        {
+          "meshId": "root/1/mesh-0:3c484e98bad3150626c6aa21e63df7e918af656118ab265d9459af69cd3e0a33",
+          "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:Sink",
+          "confirmation": "USER_CONFIRMED",
+          "confirmedBy": "本机工程师",
+          "confirmedAt": "2026-10-30T03:33:43.181Z"
+        }
+      ],
+      "groups": [
+        {
+          "id": "7344729e-ca5a-4a1b-8e85-eaefc5e0a01f",
+          "name": "发热模块",
+          "objectKeys": [
+            "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU"
+          ]
+        }
+      ],
+      "preferences": {
+        "explode": 0,
+        "explodeAxis": "z",
+        "opacity": 0.65,
+        "clipAxis": "off",
+        "clipPosition": 0.8,
+        "colorMode": "role",
+        "hiddenMeshIds": [],
+        "camera": {
+          "position": [
+            54.625970099185714,
+            -40.476358138859965,
+            49.625970099185714
+          ],
+          "target": [
+            14.999999999999998,
+            14.999999999999998,
+            10
+          ]
+        }
+      },
+      "version": 15,
+      "updatedAt": "2026-10-30T03:43:49.541Z"
+    },
+    "note": "生成时保存的用户确认显示上下文，仅用于追溯；不证明参数由此映射填写，也不是独立几何或求解验证。"
+  },
+  "evidenceKind": "TEST_DOUBLE"
+}

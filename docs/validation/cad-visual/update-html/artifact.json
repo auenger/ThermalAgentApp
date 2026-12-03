@@ -1,0 +1,22 @@
+{
+  "file": "docs/CAD_VISUAL_UPDATE_2026-10-30.html",
+  "bytes": 1475434,
+  "sha256": "748c95a7980126651eff79002fe31a1099932cb89aaede63b6d8f5bf992e29ae",
+  "offline": true,
+  "externalAssetReferences": 0,
+  "windowsBundleCopy": "release-cross/cad-preview/CAD-可视化配置-更新说明.html",
+  "realIcepakValidation": "PENDING_USER_ACCEPTANCE",
+  "browserChecks": [
+    "tabs",
+    "region highlight",
+    "full image dialog",
+    "Escape close",
+    "keyboard tabs",
+    "8-step acceptance disclosure"
+  ],
+  "viewports": [
+    1440,
+    768,
+    390
+  ]
+}

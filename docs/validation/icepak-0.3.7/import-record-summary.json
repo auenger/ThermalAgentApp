@@ -1,0 +1,23 @@
+{
+  "note": "只保留实体数量、类型分布、单位与诊断码；不含实体名、包围盒与 CAD 文件",
+  "inspection_dirs": [
+    {
+      "preparation": "a27396e0-20a0-4dc2-bb36-de08260c6118",
+      "units": "mm",
+      "objectCount": 17,
+      "objectTypes": {
+        "Solid": 17
+      },
+      "diagnostics": [
+        {
+          "code": "CONTACT_REVIEW_REQUIRED",
+          "severity": "WARNING"
+        },
+        {
+          "code": "PREVIEW_UNAVAILABLE",
+          "severity": "INFO"
+        }
+      ]
+    }
+  ]
+}

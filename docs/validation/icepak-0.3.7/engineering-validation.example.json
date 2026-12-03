@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "profile": "project-parameters-solve-v1",
+  "allowValidationSolves": true,
+  "fixturePath": "C:\\ThermalValidation\\IcepakValidationFixture.aedt",
+  "fixtureSha256": "8cdb4bc01273886f251e52675f53f35581215f5748c1ac6e9c6cd9a73cdc5ab8",
+  "aedtExecutablePath": "C:\\REPLACE_WITH_AEDT_INSTALL\\Win64\\ansysedt.exe",
+  "aedtExecutableSha256": "REPLACE_WITH_LOCAL_ANSYSEDT_EXE_SHA256",
+  "aedtVersion": "2024.2",
+  "design": "IcepakDesign1",
+  "setup": "Setup1",
+  "changes": [
+    {
+      "parameterId": "material:HeatSink",
+      "value": "copper",
+      "role": "design"
+    }
+  ],
+  "cores": 4,
+  "timeoutMs": 900000,
+  "tmaxRangeC": {
+    "minimum": 20,
+    "maximum": 250
+  },
+  "maxDeltaC": 1
+}

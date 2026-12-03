@@ -1,0 +1,50 @@
+{
+  "active": {
+    "current": "583b88f579a63261b121ab8b0fd32996f121980cebb3c6036adfa5ab797f65b2",
+    "previous": "a11167a1d26f15ba13aa015e27334d486edc8be23c3ff1e0b91724c46541e56a"
+  },
+  "eventsTail": [
+    {
+      "at": "2026-10-29T15:43:37.289Z",
+      "action": "installed",
+      "id": "icepak-pyaedt",
+      "digest": "a11167a1d26f15ba13aa015e27334d486edc8be23c3ff1e0b91724c46541e56a",
+      "detail": ""
+    },
+    {
+      "at": "2026-10-29T15:48:18.875Z",
+      "action": "validated",
+      "id": "icepak-pyaedt",
+      "digest": "a11167a1d26f15ba13aa015e27334d486edc8be23c3ff1e0b91724c46541e56a",
+      "detail": ""
+    },
+    {
+      "at": "2026-10-29T15:48:18.883Z",
+      "action": "activated",
+      "id": "icepak-pyaedt",
+      "digest": "a11167a1d26f15ba13aa015e27334d486edc8be23c3ff1e0b91724c46541e56a",
+      "detail": ""
+    },
+    {
+      "at": "2026-10-29T16:04:14.128Z",
+      "action": "installed",
+      "id": "icepak-pyaedt",
+      "digest": "583b88f579a63261b121ab8b0fd32996f121980cebb3c6036adfa5ab797f65b2",
+      "detail": ""
+    },
+    {
+      "at": "2026-10-29T16:08:48.331Z",
+      "action": "validated",
+      "id": "icepak-pyaedt",
+      "digest": "583b88f579a63261b121ab8b0fd32996f121980cebb3c6036adfa5ab797f65b2",
+      "detail": ""
+    },
+    {
+      "at": "2026-10-29T16:08:48.339Z",
+      "action": "activated",
+      "id": "icepak-pyaedt",
+      "digest": "583b88f579a63261b121ab8b0fd32996f121980cebb3c6036adfa5ab797f65b2",
+      "detail": ""
+    }
+  ]
+}

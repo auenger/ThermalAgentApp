@@ -1,0 +1,100 @@
+{
+  "findings": [],
+  "dimensions": {
+    "expectedWidth": 768,
+    "viewport": {
+      "width": 768,
+      "height": 1000,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "document": {
+      "clientWidth": 768,
+      "scrollWidth": 768,
+      "scrollHeight": 5703
+    },
+    "horizontalOverflow": 0,
+    "overflowCulprits": [],
+    "margins": {
+      "left": 24,
+      "right": 24
+    },
+    "h1": {
+      "text": "CAD 可视化 热配置升级",
+      "words": 3,
+      "lines": 2,
+      "size": 44,
+      "font": "-apple-system"
+    },
+    "headlineSummary": {
+      "count": 7,
+      "maxLines": 2,
+      "over2Lines": 0,
+      "statements": 0,
+      "centered": 0,
+      "medianWords": 2,
+      "mixedFontHeadings": 0
+    },
+    "headlines": [
+      {
+        "text": "CAD 可视化 热配置升级",
+        "lines": 2,
+        "size": 44,
+        "top": 110
+      },
+      {
+        "text": "看着模型，完成配置",
+        "lines": 1,
+        "size": 34,
+        "top": 851
+      },
+      {
+        "text": "同类部件一起配 关键参数逐项核对",
+        "lines": 2,
+        "size": 34,
+        "top": 2469
+      },
+      {
+        "text": "从 CAD 到 Icepak",
+        "lines": 1,
+        "size": 34,
+        "top": 3447
+      },
+      {
+        "text": "当前交付 与验收范围",
+        "lines": 2,
+        "size": 34,
+        "top": 4366
+      },
+      {
+        "text": "接下来，在 Windows 跑一次真实工程",
+        "lines": 2,
+        "size": 34,
+        "top": 4951
+      },
+      {
+        "text": "Thermal Agent",
+        "lines": 1,
+        "size": 49.9,
+        "top": 5617
+      }
+    ],
+    "bodyType": {
+      "font": "-apple-system",
+      "size": 16,
+      "leading": 1.65,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 10.4
+    },
+    "lowContrast": [],
+    "sectionCount": 6
+  },
+  "imagesLoaded": {
+    "all": true,
+    "total": 7,
+    "loaded": 7,
+    "pending": [],
+    "broken": []
+  }
+}

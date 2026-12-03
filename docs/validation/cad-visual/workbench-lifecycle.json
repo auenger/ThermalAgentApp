@@ -1,0 +1,657 @@
+{
+  "evidenceKind": "CURRENT_WORKBENCH_REAL_STEP_TEST_DOUBLE_CATALOG",
+  "checkedAt": "2026-10-30T04:15:55.969Z",
+  "before": {
+    "capturedAt": "2026-10-30T04:15:49.940Z",
+    "canvasInDocument": 1,
+    "cadViewportsInDocument": 1,
+    "workers": [
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      },
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      }
+    ],
+    "activeWorkers": 0,
+    "pendingAnimationFrames": 0,
+    "frameCounts": {
+      "requested": 77,
+      "fired": 77,
+      "cancelled": 0
+    },
+    "observedCadElements": 1,
+    "activeCanvasListeners": 10,
+    "contexts": [
+      {
+        "index": 0,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 1,
+        "canvasConnected": true,
+        "contextLost": false,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 0,
+            "active": 6
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 0,
+            "active": 1
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 0,
+            "active": 2
+          }
+        }
+      }
+    ]
+  },
+  "closed": {
+    "capturedAt": "2026-10-30T04:15:51.747Z",
+    "canvasInDocument": 0,
+    "cadViewportsInDocument": 0,
+    "workers": [
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      },
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      }
+    ],
+    "activeWorkers": 0,
+    "pendingAnimationFrames": 0,
+    "frameCounts": {
+      "requested": 81,
+      "fired": 81,
+      "cancelled": 0
+    },
+    "observedCadElements": 0,
+    "activeCanvasListeners": 0,
+    "contexts": [
+      {
+        "index": 0,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 1,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      }
+    ],
+    "propertiesText": "部件参数CPUSolid · 10.0 × 10.0 × 2.0 mm角色普通固体发热器件散热器排除计算材料请选择材料铝铜硅钢FR4 环氧板待确认监测实体中心温度未开启监测仍参与传热。中心温度不代表整个部件最高温度。CPU：请选择并确认材料确认此部件配置下一个待完善部件对象记录b928c7d5-9cd9-48aa-9969-9d22c7c5e9b5:CPU导出选中对象上下文"
+  },
+  "reopened": {
+    "capturedAt": "2026-10-30T04:15:54.920Z",
+    "canvasInDocument": 1,
+    "cadViewportsInDocument": 1,
+    "workers": [
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      },
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      },
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      }
+    ],
+    "activeWorkers": 0,
+    "pendingAnimationFrames": 0,
+    "frameCounts": {
+      "requested": 87,
+      "fired": 86,
+      "cancelled": 1
+    },
+    "observedCadElements": 1,
+    "activeCanvasListeners": 10,
+    "contexts": [
+      {
+        "index": 0,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 1,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 2,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 3,
+        "canvasConnected": true,
+        "contextLost": false,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 0,
+            "active": 6
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 0,
+            "active": 1
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 0,
+            "active": 2
+          }
+        }
+      }
+    ]
+  },
+  "final": {
+    "capturedAt": "2026-10-30T04:15:55.968Z",
+    "canvasInDocument": 0,
+    "cadViewportsInDocument": 0,
+    "workers": [
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      },
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      },
+      {
+        "url": "http://127.0.0.1:50421/assets/step.worker-2xYAlHff.js",
+        "terminated": true
+      }
+    ],
+    "activeWorkers": 0,
+    "pendingAnimationFrames": 0,
+    "frameCounts": {
+      "requested": 89,
+      "fired": 88,
+      "cancelled": 1
+    },
+    "observedCadElements": 0,
+    "activeCanvasListeners": 0,
+    "contexts": [
+      {
+        "index": 0,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 1,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 2,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      },
+      {
+        "index": 3,
+        "canvasConnected": false,
+        "contextLost": true,
+        "resources": {
+          "Buffer": {
+            "created": 6,
+            "deleted": 6,
+            "active": 0
+          },
+          "Texture": {
+            "created": 5,
+            "deleted": 0,
+            "active": 5
+          },
+          "Program": {
+            "created": 1,
+            "deleted": 1,
+            "active": 0
+          },
+          "Shader": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          },
+          "Framebuffer": {
+            "created": 3,
+            "deleted": 0,
+            "active": 3
+          },
+          "Renderbuffer": {
+            "created": 0,
+            "deleted": 0,
+            "active": 0
+          },
+          "VertexArray": {
+            "created": 2,
+            "deleted": 2,
+            "active": 0
+          }
+        }
+      }
+    ]
+  },
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+    "viewport": {
+      "width": 1708,
+      "height": 979
+    },
+    "sourceRequests": [
+      "http://127.0.0.1:50421/api/tasks/9a62bd00-64c9-4928-8b16-d9fba8a2c3d5/cad-source/b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+      "http://127.0.0.1:50421/api/tasks/9a62bd00-64c9-4928-8b16-d9fba8a2c3d5/cad-source/b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+      "http://127.0.0.1:50421/api/tasks/9a62bd00-64c9-4928-8b16-d9fba8a2c3d5/cad-source/b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29"
+    ],
+    "loadedLocalJavaScript": [
+      "/assets/index-y-ER1qqz.js",
+      "/assets/CadStepViewer-Du-Phng0.js",
+      "/assets/step.worker-2xYAlHff.js",
+      "/assets/step.worker-2xYAlHff.js",
+      "/assets/step.worker-2xYAlHff.js"
+    ]
+  },
+  "interactionNote": "首次自动定位关闭按钮被吸顶工具栏遮挡；观测后将同一按钮滚到中央，再以正常点击完成关闭/重开。没有重新启动任务或求解。",
+  "limitations": [
+    "单个两部件真实 STEP 的一次正常关闭/重开；实体目录为 TEST_DOUBLE。",
+    "探针为计数保留对象引用，不能作为堆内存或显存泄漏/峰值测试。",
+    "资源 active 为 create/delete 方法余额；Three 内部纹理/帧缓冲随整个 WebGL context 丢失释放，余额并非活跃 GPU 内存。",
+    "未验证 Windows GPU、压力场景或真实 Icepak 工程。"
+  ],
+  "inspectedFileSha256": {
+    "apps/web/src/cad-viewer/CadViewport.tsx": "54ea22a65cbc5645fa37d85dc5a19f5c35ba06a42d7d43d4bedbe2c222e69911",
+    "apps/web/src/cad-viewer/CadStepViewer.tsx": "ada772539f7c110e2bc950b3c59fab36357f4ef9ac009504614df7e82a4722e2",
+    "apps/web/src/cad-viewer/step.worker.ts": "86ccb15c6158b354f489a3cfce35dc002bd593f6b0bb830de90d45c7b826da41",
+    "docs/validation/cad-visual/lifecycle-probe.js": "75a61910b374311673494032c8962073428b95c5293c7760ff3cbe1fb90c69fc",
+    "apps/web/dist/assets/index-y-ER1qqz.js": "b2d98691ded304d3164284471470822ec2e4f0b5d4c160e0d7f34a54125c5e58",
+    "apps/web/dist/assets/CadStepViewer-Du-Phng0.js": "9253f8dbf500716e9f9dc1ae8cddf3d2fa1b1d1353d6e09ab7bc3073e6e28546",
+    "apps/web/dist/assets/step.worker-2xYAlHff.js": "698594d415ae9aa7f9a15f50347ab9824b32d0a53e0e48531b1ed6f027938c1a"
+  },
+  "normalCycleAssertions": "PASSED"
+}

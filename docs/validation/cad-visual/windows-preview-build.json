@@ -1,0 +1,19 @@
+{
+  "builtAt": "2026-10-30T03:47:58.443Z",
+  "filename": "Thermal-Agent-0.1.0-CAD-Preview-Windows-x64.exe",
+  "bytes": 274619609,
+  "sha256": "2829d5f406651e04818814bb22f4649154e1481d9ad46144ec9d1f34d93a1d6a",
+  "asarSha256": "d657f8afce137be165136e37dda2fb1a239a8c08b5ac0ca062a67d99bbea3c2d",
+  "appVersion": "0.1.0",
+  "appName": "thermal-agent-cad-preview",
+  "pluginVersion": "0.3.8",
+  "sourceBaseline": "82705c035b2b3b44978dacab3cce7c2b1bef625c",
+  "worktreeHasUncommittedChanges": true,
+  "packagedWebFilesMatchProductionBuild": 9,
+  "packagedCoreContractsAndStoreMatchBuild": true,
+  "viewer": "three@0.186.1 + occt-import-js@0.0.23",
+  "displaySchemaVersion": 2,
+  "buildPlatform": "darwin",
+  "windowsExecution": "PENDING_USER_ACCEPTANCE",
+  "realIcepakExecution": "PENDING_USER_ACCEPTANCE"
+}

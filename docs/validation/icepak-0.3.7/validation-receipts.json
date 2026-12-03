@@ -1,0 +1,81 @@
+[
+  {
+    "packageDigest": "5add23f012e88a66406cb81db6dce4705a22102aabc52e803f712cd182e27c86",
+    "environmentDigest": "9251f0c7ab8f2f0342bdc11999048458ec1d7d7ffd3d7fcd8db2ebd151516a2a",
+    "passed": false,
+    "checks": [
+      {
+        "name": "release-protocol",
+        "passed": false,
+        "detail": "Code identity and protocol only; engineering compatibility and solve readiness require separate evidence"
+      }
+    ],
+    "validatedAt": "2026-10-29T15:39:01.480Z"
+  },
+  {
+    "packageDigest": "a11167a1d26f15ba13aa015e27334d486edc8be23c3ff1e0b91724c46541e56a",
+    "environmentDigest": "9251f0c7ab8f2f0342bdc11999048458ec1d7d7ffd3d7fcd8db2ebd151516a2a",
+    "passed": true,
+    "checks": [
+      {
+        "name": "release-protocol",
+        "passed": true,
+        "detail": "Code identity and protocol only; engineering compatibility and solve readiness require separate evidence"
+      },
+      {
+        "name": "engineering-discovery",
+        "passed": true,
+        "detail": "Candidate and shipped reference agree on fixture parameters, units, roles and original values"
+      },
+      {
+        "name": "engineering-readback",
+        "passed": true,
+        "detail": "Shipped reference reopened the candidate's saved project and checked requested and unchanged parameters; SHA-256 1de5f3a1ce36e7d4d13e22b7fd93d61f51ddb73177b15a8f86b57479e04fa593"
+      },
+      {
+        "name": "engineering-solve-comparison",
+        "passed": true,
+        "detail": "Both solves converged within configured range; candidate 79.7356 C, reference 79.7393 C, permitted difference 1 C"
+      },
+      {
+        "name": "engineering-evidence",
+        "passed": true,
+        "detail": "Host evidence C:\\Users\\hzh66\\AppData\\Roaming\\thermal-agent-app\\runtime\\plugins\\engineering-validations\\c7f99dcb-9182-4652-a6b8-881938362842\\evidence.json; SHA-256 29da2878262c21a0c7e4e3709871e52a3f65cc3050a0eba0e020da78d8c5d247; fixture compatibility only, not a user-task design verdict"
+      }
+    ],
+    "validatedAt": "2026-10-29T15:48:18.874Z"
+  },
+  {
+    "packageDigest": "583b88f579a63261b121ab8b0fd32996f121980cebb3c6036adfa5ab797f65b2",
+    "environmentDigest": "9251f0c7ab8f2f0342bdc11999048458ec1d7d7ffd3d7fcd8db2ebd151516a2a",
+    "passed": true,
+    "checks": [
+      {
+        "name": "release-protocol",
+        "passed": true,
+        "detail": "Code identity and protocol only; engineering compatibility and solve readiness require separate evidence"
+      },
+      {
+        "name": "engineering-discovery",
+        "passed": true,
+        "detail": "Candidate and shipped reference agree on fixture parameters, units, roles and original values"
+      },
+      {
+        "name": "engineering-readback",
+        "passed": true,
+        "detail": "Shipped reference reopened the candidate's saved project and checked requested and unchanged parameters; SHA-256 7b770c654b6e293158b2a73faa1e0ff44ae560a0934f71e9beee9c90a9a50303"
+      },
+      {
+        "name": "engineering-solve-comparison",
+        "passed": true,
+        "detail": "Both solves converged within configured range; candidate 79.7398 C, reference 79.7412 C, permitted difference 1 C"
+      },
+      {
+        "name": "engineering-evidence",
+        "passed": true,
+        "detail": "Host evidence C:\\Users\\hzh66\\AppData\\Roaming\\thermal-agent-app\\runtime\\plugins\\engineering-validations\\c0de36af-62ac-4e65-bf61-6b0834a344c9\\evidence.json; SHA-256 40287998b703b56f91449247bbb678d0ff4681de3b6437c102b4d6f9e32ee8f4; fixture compatibility only, not a user-task design verdict"
+      }
+    ],
+    "validatedAt": "2026-10-29T16:08:48.331Z"
+  }
+]

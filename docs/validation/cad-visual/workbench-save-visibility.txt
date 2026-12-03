@@ -1,0 +1,544 @@
+[p1 "Thermal Agent" | space "Thermal CAD visual implementation"(14): 2 managed, 0 untracked — p1* "Thermal Agent", p2 "Thermal Agent"]
+root
+  container
+    container
+      image
+      text "Thermal Agent"
+    container "主导航"
+      text "工作空间"
+      button [ref=166]
+        svg_root
+        text "概览"
+      button [ref=167]
+        svg_root
+        text "Agent"
+      button [ref=168]
+        svg_root
+        text "任务"
+      button [ref=169]
+        svg_root
+        text "技能"
+      button [ref=170]
+        svg_root
+        text "节点"
+      text "系统"
+      button [ref=171]
+        svg_root
+        text "设置"
+    container
+      text "DSH UNCONFIGURED"
+      text "数据保存在本机 · 局域网默认关闭"
+  container
+    button [ref=174]
+      svg_root
+      text "返回任务列表"
+    text "创建于"
+    text "2026/10/30 11:24:56"
+    heading
+      text "CAD 基础案例"
+    paragraph
+      text "CAD 创建自然对流基础案例"
+    text "DRAFT"
+    button [ref=175]
+      svg_root
+      text "继续完善需求"
+    container
+      container
+        container "任务详情导航"
+          anchor [ref=176, loc=href:/#task-model-files, url=http://127.0.0.1:58979/#task-model-files]
+            text "模型文件"
+          anchor [ref=177, loc=href:/#cad-workspace, url=http://127.0.0.1:58979/#cad-workspace]
+            text "CAD 转换与建模"
+          anchor [ref=178, loc=href:/#task-results, url=http://127.0.0.1:58979/#task-results]
+            text "求解结果"
+          anchor [ref=179, loc=href:/#task-timeline, url=http://127.0.0.1:58979/#task-timeline]
+            text "推进记录"
+        container
+          heading
+            text "模型文件"
+          paragraph
+            text "任务目录："
+            text "/var/folders/0n/zbmrlt554vq_lz_bfwc0nc0r0000gn/T/thermal-model-test-9T8umo/workspace/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38"
+          button [ref=180]
+            svg_root
+            text "复制目录路径"
+          text "sample.step"
+          text "原始模型 · 当前 CAD · CAD 导入 1 · 源文件"
+          text "·"
+          text "0.12"
+          text "MB"
+          anchor [ref=181, url=http://127.0.0.1:58979/api/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38/model-files/b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29]
+            svg_root
+            text "下载文件"
+          button [ref=182]
+            svg_root
+            text "复制文件路径"
+          text "Imported.aedt"
+          text "CAD 导入 1 · 几何工程"
+          text "·"
+          text "0.00"
+          text "MB"
+          anchor [ref=206, url=http://127.0.0.1:58979/api/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38/model-files/89c500cd9bf27e8988e407e35acc441ce846e8149d154de994d6af8505cb67ad]
+            svg_root
+            text "下载文件"
+          button [ref=207]
+            svg_root
+            text "复制文件路径"
+        container
+          heading
+            text "可复用 Python 操作"
+          paragraph
+            text "通过 AI 对话生成工程操作，验证后复用脚本调整参数。每次操作使用工程副本；读回通过后仍需按仿真流程求解。"
+          paragraph
+            text "请先为任务绑定 AEDT 工程。"
+          paragraph
+            text "执行前请先在任务中确认仿真计划。"
+          text "选择已保存脚本"
+          combobox [ref=183]
+            text "选择脚本"
+          svg_root
+          paragraph
+            text "还没有保存的脚本。可在 AI 对话中说明需要调整的对象和参数。"
+          heading
+            text "自动仿真迭代"
+          paragraph
+            text "使用上方脚本和初始参数。每轮从任务原始工程副本开始，以已收敛的最高温度选择下一组参数。"
+          paragraph
+            text "尚无迭代计划。也可以让 AI 根据工程生成计划，在此检查后启动。"
+          heading
+            text "执行记录"
+          button [ref=184]
+            svg_root
+            text "校验并导出验收记录"
+          paragraph
+            text "尚无动态脚本执行记录。"
+        container
+          heading
+            text "CAD 转换与基础热模型"
+          paragraph
+            text "上传 CAD → 导入几何 → 配置材料与工况 → 生成工程 → 读回与网格验证 → Baseline"
+          paragraph
+            text "选择模型中的部件填写热参数，相同材料可多选配置。支持 STEP/STP、稳态自然对流。"
+          container [ref=185]
+            text "当前建模模板与假设"
+          unordered_list
+            list_item
+              text "稳态开放环境自然对流"
+            list_item
+              text "直接接触采用理想接触，间隙保留"
+            list_item
+              text "不启用辐射"
+            list_item
+              text "温度监测位于所选实体中心，不代表全模型最高温度"
+          text "AEDT 版本"
+          textbox [ref=186]
+            text "2024.2"
+          container
+            checkbox [ref=187]
+            text "使用导入修复（记录选项，请核对薄层和间隙）"
+          button [ref=188]
+            svg_root
+            text "导入 CAD / 重新导入"
+          container [ref=208]
+            text "CAD 导入"
+            text "787655c7"
+            text "·"
+            text "成功"
+            text "·"
+            text "2024.2"
+          container
+            paragraph
+              text "流程测试替身"
+              text "· 源 SHA："
+              text "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29"
+            paragraph
+              text "单位："
+              text "mm"
+              text "· 总包围盒："
+              text "0, 0, 0, 30, 30, 20"
+              text "· 对象"
+              text "2"
+              text "个"
+            anchor [ref=209, url=http://127.0.0.1:58979/api/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38/model-artifacts/89c500cd9bf27e8988e407e35acc441ce846e8149d154de994d6af8505cb67ad]
+              text "下载几何工程"
+            button [ref=210]
+              svg_root
+              text "配置此导入版本"
+          container
+            heading
+              text "材料、热源与监测映射"
+            paragraph
+              text "草稿尚未作为求解输入。材料和功率须逐项确认；实体中心监测用于所选位置温度。"
+            text "配置工作台"
+            text "有未保存的热参数"
+            button [ref=211]
+              svg_root
+              text "保存配置草稿"
+            button [ref=212]
+              text "撤销"
+            button [ref=213]
+              text "重做"
+            button [ref=214]
+              text "表格核对"
+            button [ref=215]
+              text "环境与求解设置"
+            container
+              container "部件列表" [ref=216]
+                heading
+                  text "部件"
+                text "2"
+                textbox "搜索实体名称" [ref=217, loc=css:input[placeholder="搜索部件"]]
+                  text "搜索部件"
+                container
+                  checkbox [ref=218]
+                  text "多选"
+                container
+                  checkbox [ref=219]
+                  text "只看待完善"
+                button "选择实体 CPU" [ref=220, loc=css:button[aria-label="选择实体 CPU"]]
+                  text "CPU"
+                  text "发热器件"
+                  text "·"
+                  text "已配置"
+                button "选择实体 Sink" [ref=221, loc=css:button[aria-label="选择实体 Sink"]]
+                  text "Sink"
+                  text "散热器"
+                  text "·"
+                  text "已配置"
+                container
+                  container [ref=222]
+                    text "CAD 装配树"
+                  unordered_list
+                    list_item
+                      container [ref=282]
+                        text "CAD 装配"
+                      unordered_list
+                        list_item
+                          text "CPU"
+                          unordered_list
+                            list_item
+                              button [ref=223]
+                                text "CPU"
+                                text "已对应"
+                        list_item
+                          text "HeatSink"
+                          unordered_list
+                            list_item
+                              button [ref=224]
+                                text "HeatSink"
+                                text "已对应"
+                container
+                  container [ref=225]
+                    text "我的模块分组（"
+                    text "0"
+                    text "）"
+                  container
+                    textbox "新模块名称" [ref=226, loc=css:input[placeholder="模块名称，如外壳组件"]]
+                      text "模块名称，如外壳组件"
+                    button [ref=227]
+                      text "将所选存为模块"
+              container "STEP 三维预览"
+                button [ref=228]
+                  text "关闭 3D 预览"
+                button [ref=229]
+                  text "恢复装配"
+                combobox "模型着色" [ref=230, loc=css:select[aria-label="模型着色"]]
+                  text "按角色着色"
+                svg_root
+                container
+                  canvas "STEP 三维模型" [ref=231]
+                  text "CPU · 10 W · 中心监测（示意）"
+                container
+                  text "普通固体"
+                  text "发热器件"
+                  text "散热器"
+                  text "排除计算"
+                  text "颜色表示配置，不是温度结果"
+                container
+                  container
+                    text "展开"
+                    spinbutton "装配展开" [ref=232, loc=css:input[aria-label="装配展开"]]
+                  container
+                    combobox "展开方向" [ref=233, loc=css:select[aria-label="展开方向"]]
+                      text "向外展开"
+                    svg_root
+                  container
+                    text "透明度"
+                    spinbutton "模型透明度" [ref=234, loc=css:input[aria-label="模型透明度"]]
+                  container
+                    combobox "剖切方向" [ref=235, loc=css:select[aria-label="剖切方向"]]
+                      text "不剖切"
+                    svg_root
+                paragraph
+                  text "拖动旋转 · 滚轮缩放 · 点击选择。展开、透明和隐藏仅用于查看，求解保持原装配位置。"
+                container
+                  button [ref=283]
+                    text "隐藏所选"
+                  button [ref=284]
+                    text "仅看所选"
+                  button [ref=285]
+                    text "显示全部"
+                container
+                  container [ref=286]
+                    text "显示对应："
+                    text "CPU"
+                  button [ref=287]
+                    text "重新对应此部件"
+                status
+                  text "对应关系与显示设置已保存"
+              container "选中部件参数"
+                text "部件参数"
+                text "CPU"
+                paragraph
+                  text "Solid"
+                  text "·"
+                  text "10.0 × 10.0 × 2.0"
+                  text "mm"
+                text "角色"
+                combobox "CPU 角色 角色" [ref=288]
+                  text "发热器件"
+                svg_root
+                text "材料"
+                combobox "CPU 材料 材料" [ref=289]
+                  text "硅"
+                svg_root
+                text "已核对"
+                text "总发热功率 W"
+                spinbutton "CPU 功率 W 总发热功率 W" [ref=290]
+                  text "10"
+                text "已核对"
+                container
+                  checkbox "CPU 中心监测" [ref=291, loc=css:input[aria-label="CPU 中心监测"]]
+                  text "监测实体中心温度"
+                paragraph
+                  text "未开启监测仍参与传热。中心温度不代表整个部件最高温度。"
+                button [ref=292]
+                  text "确认此部件配置"
+                button [ref=293]
+                  text "下一个待完善部件"
+                container
+                  container [ref=294]
+                    text "对象记录"
+                  container
+                    paragraph
+                      text "787655c7-9b8c-4ff9-9bd3-5317d6018af8:CPU"
+                    button [ref=295]
+                      text "导出选中对象上下文"
+            container
+              container [ref=236]
+                text "环境与求解配置"
+              container
+                container
+                  container
+                    text "环境温度 °C"
+                    spinbutton "环境温度 °C" [ref=237]
+                      text "25"
+                    container
+                      checkbox [ref=238]
+                      text "已核对此值"
+                    text "工况输入 · 用户填写"
+                  container
+                    text "重力方向"
+                    container
+                      combobox "重力方向" [ref=239]
+                        text "-Z"
+                      svg_root
+                    container
+                      checkbox [ref=240]
+                      text "已核对安装方向"
+                    text "模板默认值"
+                container
+                  container [ref=301]
+                    text "高级设置：空气域、网格与收敛"
+                  container
+                    container
+                      container
+                        text "计算域各侧余量 %"
+                        spinbutton "计算域各侧余量 %" [ref=241]
+                          text "100"
+                        container
+                          checkbox [ref=242]
+                          text "已核对此值"
+                        text "按模型尺寸计算 · 模板默认值"
+                      container
+                        text "各侧最小余量 mm"
+                        spinbutton "各侧最小余量 mm" [ref=243]
+                          text "20"
+                        container
+                          checkbox [ref=244]
+                          text "已核对此值"
+                        text "与比例余量取较大值 · 模板默认值"
+                      container
+                        text "网格等级 1–5"
+                        spinbutton "网格等级 1–5" [ref=245]
+                          text "3"
+                        container
+                          checkbox [ref=246]
+                          text "已核对此值"
+                        text "初始网格，结果需检查敏感性 · 模板默认值"
+                      container
+                        text "最大迭代数"
+                        spinbutton "最大迭代数" [ref=247]
+                          text "500"
+                        container
+                          checkbox [ref=248]
+                          text "已核对此值"
+                        text "模板参数 · 模板默认值"
+                      container
+                        text "流动收敛阈值"
+                        spinbutton "流动收敛阈值" [ref=249]
+                          text "0.001"
+                        container
+                          checkbox [ref=250]
+                          text "已核对此值"
+                        text "模板参数 · 模板默认值"
+                      container
+                        text "能量收敛阈值"
+                        spinbutton "能量收敛阈值" [ref=251]
+                          text "1e-7"
+                        container
+                          checkbox [ref=252]
+                          text "已核对此值"
+                        text "模板参数 · 模板默认值"
+                    button [ref=253]
+                      text "已核对以上高级设置"
+                text "所选监测位置温度目标 °C"
+                spinbutton "所选监测位置温度目标 °C" [ref=254]
+                  text "85"
+                text "记录人"
+                textbox "记录人" [ref=255]
+                  text "流程测试工程师"
+                text "接触与间隙说明"
+                textbox "接触与间隙说明" [ref=256, loc=css:textarea[placeholder="哪些实体直接接触，是否有间隙或导热垫；确认模板适用"]]
+                  text "CPU 与散热器直接接触，保留几何间隙，无导热垫。"
+                text "建模依据 / 说明"
+                textbox "建模依据 / 说明" [ref=257]
+                  text "可视化工作台日常流程验证；求解器为 TEST_DOUBLE。"
+                container
+                  checkbox [ref=258]
+                  text "已核对单位和实际尺寸"
+                container
+                  checkbox [ref=259]
+                  text "已核对接触与间隙，接受当前稳态自然对流、理想接触、不启用辐射的假设"
+            paragraph
+              text "参与计算"
+              text "2"
+              text "个实体 · 已填功率合计"
+              text "10"
+              text "W · 监测"
+              text "2"
+              text "个位置"
+            button [ref=276]
+              svg_root
+              text "生成基础热模型"
+          heading
+            text "工程版本与验证"
+          paragraph
+            text "尚未生成热模型。"
+          heading
+            text "作业记录"
+          container [ref=277]
+            text "成功"
+            text "INSPECT"
+            text "·"
+            text "completed"
+            text "·"
+            text "2026/10/30 11:25:11"
+          container
+            anchor [ref=278, url=http://127.0.0.1:58979/api/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38/model-artifacts/f7d99deabd3dcd06c7154d301e4223bc83c5296971c0df8adfa3e14dbbc431d0]
+              text "PLUGIN_RUNTIME"
+              text "/"
+              text "plugin-runtime.json"
+            anchor [ref=279, url=http://127.0.0.1:58979/api/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38/model-artifacts/529c1dc97c6b06b7cd89a7429712051e1fba9a8b3fad0180912fb6f35fd33d7b]
+              text "PLUGIN_RESULT"
+              text "/"
+              text "plugin-result.json"
+            anchor [ref=280, url=http://127.0.0.1:58979/api/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38/model-artifacts/89c500cd9bf27e8988e407e35acc441ce846e8149d154de994d6af8505cb67ad]
+              text "IMPORTED_PROJECT"
+              text "/"
+              text "Imported.aedt"
+            anchor [ref=281, url=http://127.0.0.1:58979/api/tasks/98c05962-1460-4d58-81c1-545ba8ddaf38/model-artifacts/3ab0f0befe33bb81e6b116076df4f15364ab87097f4f967a1a07dae2e00f1c0f]
+              text "OBJECT_CATALOG"
+              text "/"
+              text "objects.json"
+        container
+          heading
+            text "需求输入"
+          text "客户"
+          text "未填写"
+          text "项目"
+          text "未填写"
+          text "产品型号"
+          text "未填写"
+          text "工况"
+          text "未填写"
+          text "最高温度"
+          text "目标"
+          text "待填写"
+          text "模型文件"
+          text "未填写"
+          text "关键监测点"
+          text "未填写"
+          text "可调整范围"
+          text "未填写"
+          paragraph
+            text "任务工作目录："
+            text "未填写"
+        container
+          heading
+            text "模型能力"
+          paragraph
+            text "尚未完成模型能力检查。"
+        container
+          heading
+            text "AI / 规则初筛建议"
+          paragraph
+            text "根据需求关键词给出排查方向，尚未用 Baseline 结果验证物理诊断。"
+          paragraph
+            text "当前任务没有保存候选建议。旧任务可能只保存了简要匹配记录。"
+        container
+          heading
+            text "人工确认与补充"
+          paragraph
+            text "方案尚待人工确认"
+          paragraph
+            text "尚未选定优化方案；仍可先执行 Baseline 以获得诊断证据。"
+          text "人工补充建议 / 约束"
+          paragraph
+            text "未填写"
+        container
+          heading
+            text "Icepak 模拟与结果"
+          paragraph
+            text "尚无求解记录。任务确认后可启动 Baseline；求解完成后结果会回写到本任务。"
+        container
+          heading
+            text "任务推进记录"
+          text "2026/10/30 11:24:56"
+          text "task.created"
+          text "DRAFT"
+          form
+            container
+              text "记录人"
+              text "*"
+            textbox [ref=203]
+            container
+              text "补充建议或下一步判断"
+              text "*"
+            textbox [ref=204]
+            text "追加到任务时间线，不会自动改模或启动求解。"
+            button [ref=205]
+              svg_root
+              text "追加记录"
+      container
+        heading
+          text "当前状态与下一步"
+        container
+          text "执行"
+          text "DRAFT"
+          text "热判定"
+          text "PENDING"
+          text "人工审批"
+          text "NONE"
+        paragraph
+          text "请在“CAD 转换与基础热模型”中导入、配置并验证工程，然后选为 Baseline 输入。"

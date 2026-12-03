@@ -1,0 +1,1697 @@
+{
+  "capturedAt": "2026-10-30T03:03:25.862Z",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+  "platform": "MacIntel",
+  "metadata": {
+    "candidateVersion": "5.1.3",
+    "candidateDependencies": {
+      "n8ao": "1.10.1",
+      "postprocessing": "6.39.0",
+      "three": "0.184.0"
+    },
+    "candidateBundleBytes": 1447802,
+    "threeVersion": "0.186.1",
+    "importerVersion": "0.0.23",
+    "samples": [
+      {
+        "name": "reference-natural-convection.step",
+        "sha256": "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+        "bytes": 129241,
+        "parseMs": 336.684046,
+        "units": "mm",
+        "meshCount": 2,
+        "triangleCount": 120,
+        "root": {
+          "name": "",
+          "meshes": [],
+          "children": [
+            {
+              "name": "CPU",
+              "meshes": [
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "HeatSink",
+              "meshes": [
+                1
+              ],
+              "children": []
+            }
+          ]
+        }
+      },
+      {
+        "name": "nested-repeated.step",
+        "sha256": "2db0d8eb803ab2c8c974a78f297ee60da21a7111d62a28f7b255ae030fe1ea3d",
+        "bytes": 34530,
+        "parseMs": 45.32375099999996,
+        "units": "mm",
+        "meshCount": 3,
+        "triangleCount": 36,
+        "root": {
+          "name": "",
+          "meshes": [],
+          "children": [
+            {
+              "name": "ThermalAssembly",
+              "meshes": [],
+              "children": [
+                {
+                  "name": "BasePlate",
+                  "meshes": [
+                    0
+                  ],
+                  "children": []
+                },
+                {
+                  "name": "ChipModule",
+                  "meshes": [
+                    1,
+                    2
+                  ],
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "runs": [
+    {
+      "engine": "native",
+      "sample": "reference-natural-convection.step",
+      "sha256": "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+      "initializationMs": 34.900000005960464,
+      "jsHeapBefore": 19403852,
+      "jsHeapAfter": 19403852,
+      "canvasCount": 1,
+      "meshCount": 2,
+      "bounds": [
+        0,
+        0,
+        0,
+        30,
+        30,
+        20
+      ],
+      "renderedTriangles": 120,
+      "note": "Existing renderer substrate, not the React workbench"
+    },
+    {
+      "engine": "candidate",
+      "sample": "reference-natural-convection.step",
+      "sha256": "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+      "initializationMs": 159.79999999701977,
+      "jsHeapBefore": 19403852,
+      "jsHeapAfter": 14581220,
+      "canvasCount": 1,
+      "meshCount": 2,
+      "ids": [
+        "/Assembly/CPU__0/CPU__0",
+        "/Assembly/HeatSink__1/HeatSink__1"
+      ],
+      "states": {
+        "/Assembly/CPU__0/CPU__0": [
+          1,
+          3
+        ],
+        "/Assembly/HeatSink__1/HeatSink__1": [
+          1,
+          3
+        ]
+      },
+      "notifications": [
+        {
+          "direct_intensity": {
+            "new": 1,
+            "old": null
+          }
+        },
+        {
+          "states": {
+            "new": {
+              "/Assembly/CPU__0/CPU__0": [
+                1,
+                3
+              ],
+              "/Assembly/HeatSink__1/HeatSink__1": [
+                1,
+                3
+              ]
+            },
+            "old": null
+          }
+        },
+        {
+          "clip_normal_0": {
+            "new": [
+              -1,
+              0,
+              0
+            ],
+            "old": null
+          }
+        },
+        {
+          "clip_slider_0": {
+            "new": 35,
+            "old": null
+          }
+        },
+        {
+          "clip_normal_1": {
+            "new": [
+              0,
+              -1,
+              0
+            ],
+            "old": null
+          }
+        },
+        {
+          "clip_slider_1": {
+            "new": 35,
+            "old": null
+          }
+        },
+        {
+          "clip_normal_2": {
+            "new": [
+              0,
+              0,
+              -1
+            ],
+            "old": null
+          }
+        },
+        {
+          "clip_slider_2": {
+            "new": 35,
+            "old": null
+          }
+        },
+        {
+          "target": {
+            "old": null,
+            "new": [
+              15,
+              15,
+              10
+            ]
+          },
+          "target0": {
+            "old": null,
+            "new": [
+              15,
+              15,
+              10
+            ]
+          },
+          "position": {
+            "old": null,
+            "new": [
+              82.70032003863302,
+              -52.700320038632995,
+              77.70032003863298
+            ]
+          },
+          "quaternion": {
+            "old": null,
+            "new": [
+              0.424708200277867,
+              0.17591989660616122,
+              0.3398511429799874,
+              0.8204732385702832
+            ]
+          },
+          "zoom": {
+            "old": null,
+            "new": 1
+          },
+          "axes": {
+            "old": null,
+            "new": false
+          },
+          "axes0": {
+            "old": null,
+            "new": false
+          },
+          "grid": {
+            "old": null,
+            "new": [
+              false,
+              false,
+              false
+            ]
+          },
+          "ortho": {
+            "old": null,
+            "new": true
+          },
+          "transparent": {
+            "old": null,
+            "new": false
+          },
+          "black_edges": {
+            "old": null,
+            "new": false
+          },
+          "tools": {
+            "old": null,
+            "new": true
+          },
+          "glass": {
+            "old": null,
+            "new": false
+          },
+          "center_grid": {
+            "old": null,
+            "new": false
+          },
+          "collapse": {
+            "old": null,
+            "new": 0
+          },
+          "tab": {
+            "old": null,
+            "new": "tree"
+          },
+          "ambient_intensity": {
+            "old": null,
+            "new": 1
+          },
+          "direct_intensity": {
+            "old": null,
+            "new": 1
+          },
+          "metalness": {
+            "old": null,
+            "new": 0.3
+          },
+          "roughness": {
+            "old": null,
+            "new": 0.65
+          },
+          "default_edgecolor": {
+            "old": null,
+            "new": 7368816
+          },
+          "default_opacity": {
+            "old": null,
+            "new": 0.5
+          },
+          "zoom_speed": {
+            "old": null,
+            "new": 1
+          },
+          "pan_speed": {
+            "old": null,
+            "new": 1
+          },
+          "rotate_speed": {
+            "old": null,
+            "new": 1
+          },
+          "holroyd": {
+            "old": null,
+            "new": true
+          },
+          "clip_intersection": {
+            "old": null,
+            "new": false
+          },
+          "clip_object_colors": {
+            "old": null,
+            "new": false
+          },
+          "clip_planes": {
+            "old": null,
+            "new": false
+          },
+          "clip_slider_0": {
+            "old": null,
+            "new": 35
+          },
+          "clip_slider_1": {
+            "old": null,
+            "new": 35
+          },
+          "clip_slider_2": {
+            "old": null,
+            "new": 35
+          },
+          "clip_normal_0": {
+            "old": null,
+            "new": [
+              -1,
+              0,
+              0
+            ]
+          },
+          "clip_normal_1": {
+            "old": null,
+            "new": [
+              0,
+              -1,
+              0
+            ]
+          },
+          "clip_normal_2": {
+            "old": null,
+            "new": [
+              0,
+              0,
+              -1
+            ]
+          },
+          "zebra_count": {
+            "old": null,
+            "new": 9
+          },
+          "zebra_opacity": {
+            "old": null,
+            "new": 1
+          },
+          "zebra_direction": {
+            "old": null,
+            "new": 0
+          },
+          "zebra_color_scheme": {
+            "old": null,
+            "new": "blackwhite"
+          },
+          "zebra_mapping_mode": {
+            "old": null,
+            "new": "reflection"
+          },
+          "studio_environment": {
+            "old": null,
+            "new": "studio"
+          },
+          "studio_env_intensity": {
+            "old": null,
+            "new": 1
+          },
+          "studio_background": {
+            "old": null,
+            "new": "environment"
+          },
+          "studio_tone_mapping": {
+            "old": null,
+            "new": "neutral"
+          },
+          "studio_exposure": {
+            "old": null,
+            "new": 1
+          },
+          "studio_4k_env_maps": {
+            "old": null,
+            "new": false
+          },
+          "studio_texture_mapping": {
+            "old": null,
+            "new": "parametric"
+          },
+          "studio_env_rotation": {
+            "old": null,
+            "new": 0
+          },
+          "studio_shadow_intensity": {
+            "old": null,
+            "new": 0.5
+          },
+          "studio_shadow_softness": {
+            "old": null,
+            "new": 0.2
+          },
+          "studio_ao_intensity": {
+            "old": null,
+            "new": 0.5
+          },
+          "relative_time": {
+            "old": null,
+            "new": 0
+          }
+        },
+        {
+          "transparent": {
+            "new": true,
+            "old": null
+          }
+        },
+        {
+          "explode": {
+            "new": true,
+            "old": null
+          }
+        },
+        {
+          "explode": {
+            "new": false,
+            "old": true
+          }
+        },
+        {
+          "clip_slider_0": {
+            "new": 0,
+            "old": 35
+          }
+        }
+      ],
+      "gpuResources": {
+        "geometry": 2,
+        "material": 4,
+        "texture": 1,
+        "total": 7
+      },
+      "adapter": "unique names aligned with paths",
+      "note": "OCCT triangles and face groups adapted; no native B-rep edge curves supplied",
+      "tools": {
+        "transparent": true,
+        "explodeToggled": true,
+        "clipSlider": 0
+      }
+    },
+    {
+      "engine": "native",
+      "sample": "nested-repeated.step",
+      "sha256": "2db0d8eb803ab2c8c974a78f297ee60da21a7111d62a28f7b255ae030fe1ea3d",
+      "initializationMs": 991.7999999970198,
+      "jsHeapBefore": 12597208,
+      "jsHeapAfter": 14754229,
+      "canvasCount": 1,
+      "meshCount": 3,
+      "bounds": [
+        0,
+        0,
+        0,
+        45,
+        25,
+        4
+      ],
+      "renderedTriangles": 36,
+      "note": "Existing renderer substrate, not the React workbench"
+    },
+    {
+      "engine": "candidate",
+      "sample": "nested-repeated.step",
+      "sha256": "2db0d8eb803ab2c8c974a78f297ee60da21a7111d62a28f7b255ae030fe1ea3d",
+      "initializationMs": 1047.0999999940395,
+      "jsHeapBefore": 14754229,
+      "jsHeapAfter": 11148294,
+      "canvasCount": 1,
+      "meshCount": 3,
+      "ids": [
+        "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0",
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1",
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2"
+      ],
+      "states": {
+        "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2": [
+          1,
+          3
+        ]
+      },
+      "notifications": [
+        {
+          "direct_intensity": {
+            "new": 1,
+            "old": null
+          }
+        },
+        {
+          "states": {
+            "new": {
+              "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0": [
+                1,
+                3
+              ],
+              "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1": [
+                1,
+                3
+              ],
+              "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2": [
+                1,
+                3
+              ]
+            },
+            "old": null
+          }
+        },
+        {
+          "clip_normal_0": {
+            "new": [
+              -1,
+              0,
+              0
+            ],
+            "old": null
+          }
+        },
+        {
+          "clip_slider_0": {
+            "new": 50,
+            "old": null
+          }
+        },
+        {
+          "clip_normal_1": {
+            "new": [
+              0,
+              -1,
+              0
+            ],
+            "old": null
+          }
+        },
+        {
+          "clip_slider_1": {
+            "new": 50,
+            "old": null
+          }
+        },
+        {
+          "clip_normal_2": {
+            "new": [
+              0,
+              0,
+              -1
+            ],
+            "old": null
+          }
+        },
+        {
+          "clip_slider_2": {
+            "new": 50,
+            "old": null
+          }
+        },
+        {
+          "target": {
+            "old": null,
+            "new": [
+              22.5,
+              12.5,
+              2
+            ]
+          },
+          "target0": {
+            "old": null,
+            "new": [
+              22.5,
+              12.5,
+              2
+            ]
+          },
+          "position": {
+            "old": null,
+            "new": [
+              97.02628171770456,
+              -62.02628171770452,
+              76.52628171770453
+            ]
+          },
+          "quaternion": {
+            "old": null,
+            "new": [
+              0.4247082002778669,
+              0.17591989660616122,
+              0.3398511429799875,
+              0.8204732385702832
+            ]
+          },
+          "zoom": {
+            "old": null,
+            "new": 1
+          },
+          "axes": {
+            "old": null,
+            "new": false
+          },
+          "axes0": {
+            "old": null,
+            "new": false
+          },
+          "grid": {
+            "old": null,
+            "new": [
+              false,
+              false,
+              false
+            ]
+          },
+          "ortho": {
+            "old": null,
+            "new": true
+          },
+          "transparent": {
+            "old": null,
+            "new": false
+          },
+          "black_edges": {
+            "old": null,
+            "new": false
+          },
+          "tools": {
+            "old": null,
+            "new": true
+          },
+          "glass": {
+            "old": null,
+            "new": false
+          },
+          "center_grid": {
+            "old": null,
+            "new": false
+          },
+          "collapse": {
+            "old": null,
+            "new": 0
+          },
+          "tab": {
+            "old": null,
+            "new": "tree"
+          },
+          "ambient_intensity": {
+            "old": null,
+            "new": 1
+          },
+          "direct_intensity": {
+            "old": null,
+            "new": 1
+          },
+          "metalness": {
+            "old": null,
+            "new": 0.3
+          },
+          "roughness": {
+            "old": null,
+            "new": 0.65
+          },
+          "default_edgecolor": {
+            "old": null,
+            "new": 7368816
+          },
+          "default_opacity": {
+            "old": null,
+            "new": 0.5
+          },
+          "zoom_speed": {
+            "old": null,
+            "new": 1
+          },
+          "pan_speed": {
+            "old": null,
+            "new": 1
+          },
+          "rotate_speed": {
+            "old": null,
+            "new": 1
+          },
+          "holroyd": {
+            "old": null,
+            "new": true
+          },
+          "clip_intersection": {
+            "old": null,
+            "new": false
+          },
+          "clip_object_colors": {
+            "old": null,
+            "new": false
+          },
+          "clip_planes": {
+            "old": null,
+            "new": false
+          },
+          "clip_slider_0": {
+            "old": null,
+            "new": 50
+          },
+          "clip_slider_1": {
+            "old": null,
+            "new": 50
+          },
+          "clip_slider_2": {
+            "old": null,
+            "new": 50
+          },
+          "clip_normal_0": {
+            "old": null,
+            "new": [
+              -1,
+              0,
+              0
+            ]
+          },
+          "clip_normal_1": {
+            "old": null,
+            "new": [
+              0,
+              -1,
+              0
+            ]
+          },
+          "clip_normal_2": {
+            "old": null,
+            "new": [
+              0,
+              0,
+              -1
+            ]
+          },
+          "zebra_count": {
+            "old": null,
+            "new": 9
+          },
+          "zebra_opacity": {
+            "old": null,
+            "new": 1
+          },
+          "zebra_direction": {
+            "old": null,
+            "new": 0
+          },
+          "zebra_color_scheme": {
+            "old": null,
+            "new": "blackwhite"
+          },
+          "zebra_mapping_mode": {
+            "old": null,
+            "new": "reflection"
+          },
+          "studio_environment": {
+            "old": null,
+            "new": "studio"
+          },
+          "studio_env_intensity": {
+            "old": null,
+            "new": 1
+          },
+          "studio_background": {
+            "old": null,
+            "new": "environment"
+          },
+          "studio_tone_mapping": {
+            "old": null,
+            "new": "neutral"
+          },
+          "studio_exposure": {
+            "old": null,
+            "new": 1
+          },
+          "studio_4k_env_maps": {
+            "old": null,
+            "new": false
+          },
+          "studio_texture_mapping": {
+            "old": null,
+            "new": "parametric"
+          },
+          "studio_env_rotation": {
+            "old": null,
+            "new": 0
+          },
+          "studio_shadow_intensity": {
+            "old": null,
+            "new": 0.5
+          },
+          "studio_shadow_softness": {
+            "old": null,
+            "new": 0.2
+          },
+          "studio_ao_intensity": {
+            "old": null,
+            "new": 0.5
+          },
+          "relative_time": {
+            "old": null,
+            "new": 0
+          }
+        },
+        {
+          "transparent": {
+            "new": true,
+            "old": null
+          }
+        },
+        {
+          "explode": {
+            "new": true,
+            "old": null
+          }
+        },
+        {
+          "explode": {
+            "new": false,
+            "old": true
+          }
+        },
+        {
+          "clip_slider_0": {
+            "new": 0,
+            "old": 50
+          }
+        }
+      ],
+      "gpuResources": {
+        "geometry": 3,
+        "material": 6,
+        "texture": 1,
+        "total": 10
+      },
+      "adapter": "unique names aligned with paths",
+      "note": "OCCT triangles and face groups adapted; no native B-rep edge curves supplied",
+      "tools": {
+        "transparent": true,
+        "explodeToggled": true,
+        "clipSlider": 0
+      }
+    }
+  ],
+  "cleanup": [
+    {
+      "sample": 0,
+      "engine": "native",
+      "canvasCount": 0,
+      "gpuResources": {
+        "geometry": 0,
+        "material": 0,
+        "texture": 0,
+        "total": 0
+      }
+    },
+    {
+      "sample": 0,
+      "engine": "candidate",
+      "canvasCount": 0,
+      "gpuResources": {
+        "geometry": 0,
+        "material": 0,
+        "texture": 0,
+        "total": 0
+      }
+    },
+    {
+      "sample": 1,
+      "engine": "native",
+      "canvasCount": 0,
+      "gpuResources": {
+        "geometry": 0,
+        "material": 0,
+        "texture": 0,
+        "total": 0
+      }
+    },
+    {
+      "sample": 1,
+      "engine": "candidate",
+      "canvasCount": 0,
+      "gpuResources": {
+        "geometry": 0,
+        "material": 0,
+        "texture": 0,
+        "total": 0
+      }
+    }
+  ],
+  "naiveAdapter": {
+    "engine": "candidate",
+    "sample": "nested-repeated.step",
+    "sha256": "2db0d8eb803ab2c8c974a78f297ee60da21a7111d62a28f7b255ae030fe1ea3d",
+    "initializationMs": 1091.2000000029802,
+    "jsHeapBefore": 11148294,
+    "jsHeapAfter": 11895900,
+    "canvasCount": 1,
+    "meshCount": 3,
+    "ids": [
+      "/model/node-0/node-0/mesh-0",
+      "/model/node-0/node-1/mesh-0",
+      "/model/node-0/node-1/mesh-1"
+    ],
+    "states": {
+      "/Assembly/ThermalAssembly/BasePlate/BasePlate": [
+        1,
+        3
+      ],
+      "/Assembly/ThermalAssembly/ChipModule/RepeatedChip": [
+        1,
+        3
+      ]
+    },
+    "notifications": [
+      {
+        "direct_intensity": {
+          "new": 1,
+          "old": null
+        }
+      },
+      {
+        "states": {
+          "new": {
+            "/Assembly/ThermalAssembly/BasePlate/BasePlate": [
+              1,
+              3
+            ],
+            "/Assembly/ThermalAssembly/ChipModule/RepeatedChip": [
+              1,
+              3
+            ]
+          },
+          "old": null
+        }
+      },
+      {
+        "clip_normal_0": {
+          "new": [
+            -1,
+            0,
+            0
+          ],
+          "old": null
+        }
+      },
+      {
+        "clip_slider_0": {
+          "new": 50,
+          "old": null
+        }
+      },
+      {
+        "clip_normal_1": {
+          "new": [
+            0,
+            -1,
+            0
+          ],
+          "old": null
+        }
+      },
+      {
+        "clip_slider_1": {
+          "new": 50,
+          "old": null
+        }
+      },
+      {
+        "clip_normal_2": {
+          "new": [
+            0,
+            0,
+            -1
+          ],
+          "old": null
+        }
+      },
+      {
+        "clip_slider_2": {
+          "new": 50,
+          "old": null
+        }
+      },
+      {
+        "target": {
+          "old": null,
+          "new": [
+            22.5,
+            12.5,
+            2
+          ]
+        },
+        "target0": {
+          "old": null,
+          "new": [
+            22.5,
+            12.5,
+            2
+          ]
+        },
+        "position": {
+          "old": null,
+          "new": [
+            97.02628171770456,
+            -62.02628171770452,
+            76.52628171770453
+          ]
+        },
+        "quaternion": {
+          "old": null,
+          "new": [
+            0.4247082002778669,
+            0.17591989660616122,
+            0.3398511429799875,
+            0.8204732385702832
+          ]
+        },
+        "zoom": {
+          "old": null,
+          "new": 1
+        },
+        "axes": {
+          "old": null,
+          "new": false
+        },
+        "axes0": {
+          "old": null,
+          "new": false
+        },
+        "grid": {
+          "old": null,
+          "new": [
+            false,
+            false,
+            false
+          ]
+        },
+        "ortho": {
+          "old": null,
+          "new": true
+        },
+        "transparent": {
+          "old": null,
+          "new": false
+        },
+        "black_edges": {
+          "old": null,
+          "new": false
+        },
+        "tools": {
+          "old": null,
+          "new": true
+        },
+        "glass": {
+          "old": null,
+          "new": false
+        },
+        "center_grid": {
+          "old": null,
+          "new": false
+        },
+        "collapse": {
+          "old": null,
+          "new": 0
+        },
+        "tab": {
+          "old": null,
+          "new": "tree"
+        },
+        "ambient_intensity": {
+          "old": null,
+          "new": 1
+        },
+        "direct_intensity": {
+          "old": null,
+          "new": 1
+        },
+        "metalness": {
+          "old": null,
+          "new": 0.3
+        },
+        "roughness": {
+          "old": null,
+          "new": 0.65
+        },
+        "default_edgecolor": {
+          "old": null,
+          "new": 7368816
+        },
+        "default_opacity": {
+          "old": null,
+          "new": 0.5
+        },
+        "zoom_speed": {
+          "old": null,
+          "new": 1
+        },
+        "pan_speed": {
+          "old": null,
+          "new": 1
+        },
+        "rotate_speed": {
+          "old": null,
+          "new": 1
+        },
+        "holroyd": {
+          "old": null,
+          "new": true
+        },
+        "clip_intersection": {
+          "old": null,
+          "new": false
+        },
+        "clip_object_colors": {
+          "old": null,
+          "new": false
+        },
+        "clip_planes": {
+          "old": null,
+          "new": false
+        },
+        "clip_slider_0": {
+          "old": null,
+          "new": 50
+        },
+        "clip_slider_1": {
+          "old": null,
+          "new": 50
+        },
+        "clip_slider_2": {
+          "old": null,
+          "new": 50
+        },
+        "clip_normal_0": {
+          "old": null,
+          "new": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "clip_normal_1": {
+          "old": null,
+          "new": [
+            0,
+            -1,
+            0
+          ]
+        },
+        "clip_normal_2": {
+          "old": null,
+          "new": [
+            0,
+            0,
+            -1
+          ]
+        },
+        "zebra_count": {
+          "old": null,
+          "new": 9
+        },
+        "zebra_opacity": {
+          "old": null,
+          "new": 1
+        },
+        "zebra_direction": {
+          "old": null,
+          "new": 0
+        },
+        "zebra_color_scheme": {
+          "old": null,
+          "new": "blackwhite"
+        },
+        "zebra_mapping_mode": {
+          "old": null,
+          "new": "reflection"
+        },
+        "studio_environment": {
+          "old": null,
+          "new": "studio"
+        },
+        "studio_env_intensity": {
+          "old": null,
+          "new": 1
+        },
+        "studio_background": {
+          "old": null,
+          "new": "environment"
+        },
+        "studio_tone_mapping": {
+          "old": null,
+          "new": "neutral"
+        },
+        "studio_exposure": {
+          "old": null,
+          "new": 1
+        },
+        "studio_4k_env_maps": {
+          "old": null,
+          "new": false
+        },
+        "studio_texture_mapping": {
+          "old": null,
+          "new": "parametric"
+        },
+        "studio_env_rotation": {
+          "old": null,
+          "new": 0
+        },
+        "studio_shadow_intensity": {
+          "old": null,
+          "new": 0.5
+        },
+        "studio_shadow_softness": {
+          "old": null,
+          "new": 0.2
+        },
+        "studio_ao_intensity": {
+          "old": null,
+          "new": 0.5
+        },
+        "relative_time": {
+          "old": null,
+          "new": 0
+        }
+      }
+    ],
+    "gpuResources": {
+      "geometry": 3,
+      "material": 6,
+      "texture": 1,
+      "total": 10
+    },
+    "adapter": "naive names preserved",
+    "note": "OCCT triangles and face groups adapted; no native B-rep edge curves supplied"
+  },
+  "correctedAdapter": {
+    "engine": "candidate",
+    "sample": "nested-repeated.step",
+    "sha256": "2db0d8eb803ab2c8c974a78f297ee60da21a7111d62a28f7b255ae030fe1ea3d",
+    "initializationMs": 1095.2999999970198,
+    "jsHeapBefore": 11895900,
+    "jsHeapAfter": 12695998,
+    "canvasCount": 1,
+    "meshCount": 3,
+    "ids": [
+      "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0",
+      "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1",
+      "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2"
+    ],
+    "states": {
+      "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0": [
+        1,
+        3
+      ],
+      "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1": [
+        1,
+        3
+      ],
+      "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2": [
+        1,
+        3
+      ]
+    },
+    "notifications": [
+      {
+        "direct_intensity": {
+          "new": 1,
+          "old": null
+        }
+      },
+      {
+        "states": {
+          "new": {
+            "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0": [
+              1,
+              3
+            ],
+            "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1": [
+              1,
+              3
+            ],
+            "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2": [
+              1,
+              3
+            ]
+          },
+          "old": null
+        }
+      },
+      {
+        "clip_normal_0": {
+          "new": [
+            -1,
+            0,
+            0
+          ],
+          "old": null
+        }
+      },
+      {
+        "clip_slider_0": {
+          "new": 50,
+          "old": null
+        }
+      },
+      {
+        "clip_normal_1": {
+          "new": [
+            0,
+            -1,
+            0
+          ],
+          "old": null
+        }
+      },
+      {
+        "clip_slider_1": {
+          "new": 50,
+          "old": null
+        }
+      },
+      {
+        "clip_normal_2": {
+          "new": [
+            0,
+            0,
+            -1
+          ],
+          "old": null
+        }
+      },
+      {
+        "clip_slider_2": {
+          "new": 50,
+          "old": null
+        }
+      },
+      {
+        "target": {
+          "old": null,
+          "new": [
+            22.5,
+            12.5,
+            2
+          ]
+        },
+        "target0": {
+          "old": null,
+          "new": [
+            22.5,
+            12.5,
+            2
+          ]
+        },
+        "position": {
+          "old": null,
+          "new": [
+            97.02628171770456,
+            -62.02628171770452,
+            76.52628171770453
+          ]
+        },
+        "quaternion": {
+          "old": null,
+          "new": [
+            0.4247082002778669,
+            0.17591989660616122,
+            0.3398511429799875,
+            0.8204732385702832
+          ]
+        },
+        "zoom": {
+          "old": null,
+          "new": 1
+        },
+        "axes": {
+          "old": null,
+          "new": false
+        },
+        "axes0": {
+          "old": null,
+          "new": false
+        },
+        "grid": {
+          "old": null,
+          "new": [
+            false,
+            false,
+            false
+          ]
+        },
+        "ortho": {
+          "old": null,
+          "new": true
+        },
+        "transparent": {
+          "old": null,
+          "new": false
+        },
+        "black_edges": {
+          "old": null,
+          "new": false
+        },
+        "tools": {
+          "old": null,
+          "new": true
+        },
+        "glass": {
+          "old": null,
+          "new": false
+        },
+        "center_grid": {
+          "old": null,
+          "new": false
+        },
+        "collapse": {
+          "old": null,
+          "new": 0
+        },
+        "tab": {
+          "old": null,
+          "new": "tree"
+        },
+        "ambient_intensity": {
+          "old": null,
+          "new": 1
+        },
+        "direct_intensity": {
+          "old": null,
+          "new": 1
+        },
+        "metalness": {
+          "old": null,
+          "new": 0.3
+        },
+        "roughness": {
+          "old": null,
+          "new": 0.65
+        },
+        "default_edgecolor": {
+          "old": null,
+          "new": 7368816
+        },
+        "default_opacity": {
+          "old": null,
+          "new": 0.5
+        },
+        "zoom_speed": {
+          "old": null,
+          "new": 1
+        },
+        "pan_speed": {
+          "old": null,
+          "new": 1
+        },
+        "rotate_speed": {
+          "old": null,
+          "new": 1
+        },
+        "holroyd": {
+          "old": null,
+          "new": true
+        },
+        "clip_intersection": {
+          "old": null,
+          "new": false
+        },
+        "clip_object_colors": {
+          "old": null,
+          "new": false
+        },
+        "clip_planes": {
+          "old": null,
+          "new": false
+        },
+        "clip_slider_0": {
+          "old": null,
+          "new": 50
+        },
+        "clip_slider_1": {
+          "old": null,
+          "new": 50
+        },
+        "clip_slider_2": {
+          "old": null,
+          "new": 50
+        },
+        "clip_normal_0": {
+          "old": null,
+          "new": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "clip_normal_1": {
+          "old": null,
+          "new": [
+            0,
+            -1,
+            0
+          ]
+        },
+        "clip_normal_2": {
+          "old": null,
+          "new": [
+            0,
+            0,
+            -1
+          ]
+        },
+        "zebra_count": {
+          "old": null,
+          "new": 9
+        },
+        "zebra_opacity": {
+          "old": null,
+          "new": 1
+        },
+        "zebra_direction": {
+          "old": null,
+          "new": 0
+        },
+        "zebra_color_scheme": {
+          "old": null,
+          "new": "blackwhite"
+        },
+        "zebra_mapping_mode": {
+          "old": null,
+          "new": "reflection"
+        },
+        "studio_environment": {
+          "old": null,
+          "new": "studio"
+        },
+        "studio_env_intensity": {
+          "old": null,
+          "new": 1
+        },
+        "studio_background": {
+          "old": null,
+          "new": "environment"
+        },
+        "studio_tone_mapping": {
+          "old": null,
+          "new": "neutral"
+        },
+        "studio_exposure": {
+          "old": null,
+          "new": 1
+        },
+        "studio_4k_env_maps": {
+          "old": null,
+          "new": false
+        },
+        "studio_texture_mapping": {
+          "old": null,
+          "new": "parametric"
+        },
+        "studio_env_rotation": {
+          "old": null,
+          "new": 0
+        },
+        "studio_shadow_intensity": {
+          "old": null,
+          "new": 0.5
+        },
+        "studio_shadow_softness": {
+          "old": null,
+          "new": 0.2
+        },
+        "studio_ao_intensity": {
+          "old": null,
+          "new": 0.5
+        },
+        "relative_time": {
+          "old": null,
+          "new": 0
+        }
+      }
+    ],
+    "gpuResources": {
+      "geometry": 3,
+      "material": 6,
+      "texture": 1,
+      "total": 10
+    },
+    "adapter": "unique names aligned with paths",
+    "note": "OCCT triangles and face groups adapted; no native B-rep edge curves supplied"
+  },
+  "notes": [
+    "Single sequential run; browser scheduling and GC uncontrolled; initialization numbers are observations, not comparative performance benchmarks.",
+    "No peak GPU/heap or Windows WebView2 validation in M0."
+  ],
+  "correctedAdapterInteractions": {
+    "visibility": {
+      "target": "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2",
+      "before": {
+        "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2": [
+          1,
+          3
+        ]
+      },
+      "hidden": {
+        "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2": [
+          0,
+          3
+        ]
+      },
+      "restored": {
+        "/Assembly/ThermalAssembly__0/BasePlate__0/BasePlate__0": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__1": [
+          1,
+          3
+        ],
+        "/Assembly/ThermalAssembly__0/ChipModule__1/RepeatedChip__2": [
+          1,
+          3
+        ]
+      }
+    },
+    "tools": {
+      "transparent": true,
+      "explodeToggled": true,
+      "clipSlider": 0
+    },
+    "cleanup": {
+      "canvasCount": 0,
+      "gpuResources": {
+        "geometry": 0,
+        "material": 0,
+        "texture": 0,
+        "total": 0
+      }
+    }
+  }
+}

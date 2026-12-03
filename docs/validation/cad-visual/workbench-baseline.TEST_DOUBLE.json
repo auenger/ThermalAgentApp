@@ -1,0 +1,335 @@
+{
+  "checkedAt": "2026-10-30T03:47:25.743Z",
+  "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+  "evidenceKind": "TEST_DOUBLE",
+  "uiReached": "接受结果",
+  "solverResult": {
+    "status": "ok",
+    "mode": "solve",
+    "inputSha256": "040095622dbe1d687262768b896153b2fd22250b7b9113381ac5886cb2bf5fe9",
+    "workingProject": "/var/folders/0n/zbmrlt554vq_lz_bfwc0nc0r0000gn/T/thermal-model-test-w6Rjf3/workspace/tasks/a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6/runs/185d6b89-f10b-4446-9b21-b47f6582eb53/plugin/ThermalModel.aedt",
+    "project": {
+      "name": "ThermalModel",
+      "activeDesign": "IcepakDesign1",
+      "aedtVersion": "2024.2",
+      "setups": [
+        "ThermalBaseline"
+      ],
+      "monitors": [
+        "CPU"
+      ],
+      "nativeComponents": [],
+      "boundaries": [],
+      "objects": [
+        "CPU",
+        "Sink"
+      ]
+    },
+    "validation": {
+      "verified": true,
+      "checks": []
+    },
+    "solve": {
+      "attempted": true,
+      "succeeded": true,
+      "setup": "ThermalBaseline"
+    },
+    "artifacts": {
+      "projectPath": "/var/folders/0n/zbmrlt554vq_lz_bfwc0nc0r0000gn/T/thermal-model-test-w6Rjf3/workspace/tasks/a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6/runs/185d6b89-f10b-4446-9b21-b47f6582eb53/plugin/ThermalModel.aedt"
+    },
+    "metrics": {
+      "tmaxC": 65,
+      "converged": true,
+      "solverNormalCompletion": true
+    }
+  },
+  "preparation": {
+    "id": "256e9961-6cc7-4570-91be-b2f0f9fa0e2b",
+    "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+    "revision": 1,
+    "inspectionId": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b",
+    "spec": {
+      "schemaVersion": 1,
+      "templateId": "steady-natural-convection-v1",
+      "templateVersion": 1,
+      "sourceSha256": "b3c9192d7e683951610ee6c1a9f0d827f0494e16c84726896939c41cc9dd6d29",
+      "inspectionId": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b",
+      "catalogSha256": "24c618976906db3906d174a8051fd3436f3f2f176c2722973744a220d1e3202a",
+      "aedtVersion": "2024.2",
+      "units": "mm",
+      "dimensionsConfirmed": true,
+      "objects": [
+        {
+          "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU",
+          "included": true,
+          "role": "HEAT_SOURCE",
+          "material": {
+            "value": "silicon",
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": true
+          },
+          "powerW": {
+            "value": 10,
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": true
+          },
+          "monitor": true,
+          "exclusionReason": ""
+        },
+        {
+          "objectKey": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:Sink",
+          "included": true,
+          "role": "HEATSINK",
+          "material": {
+            "value": "aluminum",
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": true
+          },
+          "powerW": {
+            "value": 0,
+            "source": "USER_INPUT",
+            "reference": "可视化配置",
+            "confirmed": false
+          },
+          "monitor": true,
+          "exclusionReason": ""
+        }
+      ],
+      "ambientTemperatureC": {
+        "value": 25,
+        "source": "USER_INPUT",
+        "reference": "App 表单",
+        "confirmed": true
+      },
+      "gravity": {
+        "value": "-Z",
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "regionPaddingPercent": {
+        "value": 100,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "regionMinPaddingMm": {
+        "value": 20,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "meshLevel": {
+        "value": 3,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "maxIterations": {
+        "value": 500,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "flowConvergence": {
+        "value": 0.001,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "energyConvergence": {
+        "value": 1e-7,
+        "source": "TEMPLATE_DEFAULT",
+        "reference": "steady-natural-convection-v1 / 1（待案例验收）",
+        "confirmed": true
+      },
+      "targetTmaxC": 85,
+      "assumptionsConfirmed": true,
+      "contactNotes": "CPU 与散热器直接接触，保留几何间隙，无导热垫。",
+      "author": "可视化验收",
+      "reason": "本地正常流程验证，真实 STEP，TEST_DOUBLE 求解器。 并行编辑核对。"
+    },
+    "specSha256": "f6f8d192c0eadb146970f3eae57d35deedf7801df138da3589e7e3e986b0bced",
+    "status": "VERIFIED",
+    "projectSha256": "040095622dbe1d687262768b896153b2fd22250b7b9113381ac5886cb2bf5fe9",
+    "validationSha256": "233a12fb270a7aa729a02fc480a7bf49e6b1ff168476c4854e4a184c761b8e6b",
+    "createdAt": "2026-10-30T03:43:54.353Z",
+    "updatedAt": "2026-10-30T03:43:55.234Z",
+    "validatedDesign": "IcepakDesign1",
+    "validatedSetup": "ThermalBaseline"
+  },
+  "runs": [
+    {
+      "id": "cec033ed-0223-41f8-8035-7e155b178289",
+      "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+      "kind": "BASELINE",
+      "sequence": 1,
+      "status": "COMPLETED",
+      "selectedAttemptId": "185d6b89-f10b-4446-9b21-b47f6582eb53",
+      "createdAt": "2026-10-30T03:45:26.458Z",
+      "updatedAt": "2026-10-30T03:45:26.486Z",
+      "attempts": [
+        {
+          "id": "185d6b89-f10b-4446-9b21-b47f6582eb53",
+          "runId": "cec033ed-0223-41f8-8035-7e155b178289",
+          "executorNodeId": "node-c8bd822a795e3f3e07ae346e7bd25847",
+          "status": "SUCCEEDED",
+          "pluginId": "icepak-pyaedt",
+          "pluginVersion": "0.2.0",
+          "parameters": {
+            "version": "2024.2",
+            "design": "IcepakDesign1",
+            "setup": "ThermalBaseline",
+            "cores": 4,
+            "nonGraphical": true,
+            "expectedProfile": {
+              "artifact": {
+                "sha256": "040095622dbe1d687262768b896153b2fd22250b7b9113381ac5886cb2bf5fe9"
+              },
+              "design": "IcepakDesign1",
+              "setup": "ThermalBaseline",
+              "aedtVersion": "2024.2"
+            },
+            "pluginRuntime": {
+              "pluginId": "icepak-pyaedt",
+              "pluginVersion": "0.2.0"
+            },
+            "modelPreparationId": "256e9961-6cc7-4570-91be-b2f0f9fa0e2b",
+            "modelSpecSha256": "f6f8d192c0eadb146970f3eae57d35deedf7801df138da3589e7e3e986b0bced",
+            "modelValidationSha256": "233a12fb270a7aa729a02fc480a7bf49e6b1ff168476c4854e4a184c761b8e6b"
+          },
+          "progressStage": "result_collected",
+          "inputArtifactSha256": "040095622dbe1d687262768b896153b2fd22250b7b9113381ac5886cb2bf5fe9",
+          "outputArtifactSha256": "40f280ca77db739362c38e86b745eddad80b623c57e709396cd0af0da4ddb2d0",
+          "startedAt": "2026-10-30T03:45:26.469Z",
+          "heartbeatAt": "2026-10-30T03:45:26.471Z",
+          "finishedAt": "2026-10-30T03:45:26.486Z",
+          "errorCode": null,
+          "errorMessage": null,
+          "createdAt": "2026-10-30T03:45:26.458Z",
+          "updatedAt": "2026-10-30T03:45:26.486Z",
+          "artifacts": [
+            {
+              "attemptId": "185d6b89-f10b-4446-9b21-b47f6582eb53",
+              "sha256": "040095622dbe1d687262768b896153b2fd22250b7b9113381ac5886cb2bf5fe9",
+              "role": "INPUT_PROJECT",
+              "createdAt": "2026-10-30T03:45:26.462Z"
+            },
+            {
+              "attemptId": "185d6b89-f10b-4446-9b21-b47f6582eb53",
+              "sha256": "40f280ca77db739362c38e86b745eddad80b623c57e709396cd0af0da4ddb2d0",
+              "role": "SOLVED_PROJECT",
+              "createdAt": "2026-10-30T03:45:26.481Z"
+            },
+            {
+              "attemptId": "185d6b89-f10b-4446-9b21-b47f6582eb53",
+              "sha256": "8a77bcd9ebd129aad64f5eb2d921f5679a7613497ec0a8f4f21a3a7975e84e26",
+              "role": "SOLVER_RESULT",
+              "createdAt": "2026-10-30T03:45:26.485Z"
+            }
+          ],
+          "resultSummary": {
+            "tmaxC": 65,
+            "converged": true
+          }
+        }
+      ]
+    }
+  ],
+  "jobs": [
+    {
+      "id": "29c3be66-4455-48d4-84af-1d08768d499e",
+      "kind": "INSPECT",
+      "status": "SUCCEEDED",
+      "artifacts": [
+        {
+          "role": "PLUGIN_RUNTIME",
+          "sha256": "f7d99deabd3dcd06c7154d301e4223bc83c5296971c0df8adfa3e14dbbc431d0",
+          "originalName": "plugin-runtime.json"
+        },
+        {
+          "role": "PLUGIN_RESULT",
+          "sha256": "3a6979e56b6c84843ea1eb6417bf3b969d13b52bd345244d165e2f93492ab2cf",
+          "originalName": "plugin-result.json"
+        },
+        {
+          "role": "IMPORTED_PROJECT",
+          "sha256": "89c500cd9bf27e8988e407e35acc441ce846e8149d154de994d6af8505cb67ad",
+          "originalName": "Imported.aedt"
+        },
+        {
+          "role": "OBJECT_CATALOG",
+          "sha256": "24c618976906db3906d174a8051fd3436f3f2f176c2722973744a220d1e3202a",
+          "originalName": "objects.json"
+        }
+      ]
+    },
+    {
+      "id": "d3386b86-be69-47f5-bf44-d62a64a7b194",
+      "kind": "PREPARE",
+      "status": "SUCCEEDED",
+      "artifacts": [
+        {
+          "role": "PLUGIN_RUNTIME",
+          "sha256": "f7d99deabd3dcd06c7154d301e4223bc83c5296971c0df8adfa3e14dbbc431d0",
+          "originalName": "plugin-runtime.json"
+        },
+        {
+          "role": "CAD_VISUAL_CONTEXT",
+          "sha256": "5da696695c5f3fba6404390a71b92ae4b2ed9f625b851be259a1369b56845152",
+          "originalName": "cad-visual-context.json"
+        },
+        {
+          "role": "PLUGIN_RESULT",
+          "sha256": "61cc2948e8ad4a73b9a497d06e198f907fa8172bdfa043230c569b4413c93b9e",
+          "originalName": "plugin-result.json"
+        },
+        {
+          "role": "GENERATED_PROJECT",
+          "sha256": "040095622dbe1d687262768b896153b2fd22250b7b9113381ac5886cb2bf5fe9",
+          "originalName": "ThermalModel.aedt"
+        },
+        {
+          "role": "PREPARATION_EVIDENCE",
+          "sha256": "e6eee6d32bb7d18fd802f2c38ccc684f9ae0e1509c2827d8bee3cc87b4caae33",
+          "originalName": "preparation.json"
+        },
+        {
+          "role": "MODEL_SPEC",
+          "sha256": "f6f8d192c0eadb146970f3eae57d35deedf7801df138da3589e7e3e986b0bced",
+          "originalName": "model-spec.json"
+        }
+      ]
+    },
+    {
+      "id": "4c4e32c6-7638-4d21-9cb6-d23b13a8cbab",
+      "kind": "VALIDATE",
+      "status": "SUCCEEDED",
+      "artifacts": [
+        {
+          "role": "PLUGIN_RUNTIME",
+          "sha256": "f7d99deabd3dcd06c7154d301e4223bc83c5296971c0df8adfa3e14dbbc431d0",
+          "originalName": "plugin-runtime.json"
+        },
+        {
+          "role": "PLUGIN_RESULT",
+          "sha256": "df57240d564bc768f141d0227f04b6ee489d4b45fade989159240fcd953539c6",
+          "originalName": "plugin-result.json"
+        },
+        {
+          "role": "VALIDATION_EVIDENCE",
+          "sha256": "233a12fb270a7aa729a02fc480a7bf49e6b1ff168476c4854e4a184c761b8e6b",
+          "originalName": "validation.json"
+        },
+        {
+          "role": "MESH_STATS",
+          "sha256": "9a8409d6d3ee4f9d7c5494fbd697c10618033cf699baae9e4f29a3680bb138fd",
+          "originalName": "mesh.txt"
+        }
+      ]
+    }
+  ]
+}

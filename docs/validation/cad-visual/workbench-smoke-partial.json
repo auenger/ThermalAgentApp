@@ -1,0 +1,53 @@
+{
+  "capturedAt": "2026-10-30T03:31:23.953Z",
+  "result": "PARTIAL_AUTOMATION_BLOCKED",
+  "evidenceKind": "TEST_DOUBLE",
+  "realStep": true,
+  "realWasm": true,
+  "taskSpace": 14,
+  "page": "p1",
+  "buildIndexModified": "2026-10-30T03:20:47.990Z",
+  "runs": 2,
+  "passed": [
+    "real STEP preview before Icepak invocation",
+    "CAD import and configure",
+    "two explicit display-to-entity mappings",
+    "CPU silicon / 10 W / monitor / explicit confirmation",
+    "Sink aluminum / monitor / explicit confirmation",
+    "batch heat-source power then normal-solid role clears pending power",
+    "batch role apply and undo restores original power",
+    "batch copper material apply remains unconfirmed; undo restores silicon/aluminum",
+    "all 10 global condition confirmation checkboxes selected"
+  ],
+  "blockedAt": "保存配置草稿",
+  "locator": "loc=css:#cad-workspace button:text-is(\"保存配置草稿\")",
+  "error": "page.click timed out after 15000ms: element is not visible in the viewport",
+  "observed": {
+    "saveButtonDisabled": false,
+    "saveButtonTopCssPx": -415.5078125,
+    "globalConfirmationCheckboxes": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "savedNotice": false
+  },
+  "notExecuted": [
+    "save and refresh",
+    "prepare",
+    "validate",
+    "generated project download",
+    "activate",
+    "baseline"
+  ],
+  "followup": "Added visibility-only scrollIntoView fallback then normal page.click, syntax checked only. Parent continues remaining flow in existing p2 fixture.",
+  "cleanup": "p1 navigated to about:blank, isolated fixture closed; task space and p2 untouched",
+  "windowsIcepakValidated": false
+}

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Thermal Agent · 修复闭环强化 · 2026.10.29</title>
+  <style>
+    :root {
+      --paper: #f4f5ee; --ink: #193b32; --muted: #5e7168;
+      --accent: #23765c; --light: #e6eee2; --white: #ffffff;
+      --line: #d6dfd2; --amber: #775b28; --amber-bg: #eee8d9;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: #dce2d8; color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .frame { margin: 0 auto; }
+    .canvas {
+      width: 1600px; height: 1200px; padding: 40px 64px 24px;
+      background: var(--paper); transform-origin: top left; overflow: hidden;
+    }
+    header { height: 40px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 15px; font-size: 27px; font-weight: 760; letter-spacing: -.8px; }
+    .brand img { width: 40px; height: 40px; object-fit: contain; }
+    .edition { color: var(--muted); font-size: 19px; }
+    .hero { display: grid; grid-template-columns: 1fr 380px; gap: 60px; align-items: center; margin-top: 24px; }
+    .context { color: var(--accent); font-size: 21px; font-weight: 650; margin: 0 0 14px; }
+    h1 { font-size: 60px; line-height: 1.15; letter-spacing: -2px; margin: 0; font-weight: 780; }
+    h1 span { color: var(--accent); }
+    .lead { font-size: 22px; line-height: 1.6; margin: 16px 0 0; color: var(--muted); }
+    .proof { border-left: 2px solid var(--line); padding-left: 40px; }
+    .proof .number { display: flex; align-items: baseline; gap: 10px; }
+    .proof b { font-size: 92px; line-height: 1; letter-spacing: -5px; font-weight: 730; }
+    .proof .number span { font-size: 27px; font-weight: 650; }
+    .proof p { font-size: 21px; line-height: 1.6; margin: 13px 0 0; }
+    .proof small { color: var(--muted); display: block; font-size: 17px; line-height: 1.5; margin-top: 8px; }
+    .workflow { background: var(--ink); color: var(--white); border-radius: 18px; padding: 22px 30px 21px; margin-top: 24px; }
+    .workflow-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    h2 { font-size: 25px; line-height: 1.3; margin: 0; letter-spacing: -.5px; }
+    .workflow-head p { margin: 0; font-size: 17px; color: #c1d5c9; }
+    .flow { display: grid; grid-template-columns: 1fr 32px 1fr 32px 1fr 32px 1fr 32px 1fr; align-items: center; gap: 12px; }
+    .step strong { display: block; font-size: 26px; font-weight: 650; white-space: nowrap; }
+    .step span { display: block; margin-top: 8px; font-size: 17px; color: #c1d5c9; }
+    .arrow { color: #a1bfb0; font-size: 28px; font-weight: 300; }
+    .scope { margin: 17px 0 0; font-size: 17px; color: var(--muted); display: flex; gap: 13px; align-items: center; }
+    .scope strong { color: var(--ink); font-weight: 650; }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 20px 0 16px; }
+    .section-head p { margin: 0; color: var(--muted); font-size: 17px; }
+    .improvements { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .improvement { background: var(--white); border-radius: 14px; padding: 20px 27px; display: grid; grid-template-columns: 49px 1fr; gap: 17px; min-height: 145px; }
+    .symbol { width: 34px; height: 34px; margin-top: 3px; color: var(--accent); }
+    .symbol svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+    h3 { font-size: 25px; line-height: 1.3; margin: 0 0 10px; letter-spacing: -.4px; }
+    .improvement p { margin: 0; color: var(--muted); font-size: 19px; line-height: 1.6; }
+    .validation { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 22px; }
+    .verified { padding: 20px 24px; border-radius: 12px; background: var(--light); }
+    .pending { padding: 20px 24px; border-radius: 12px; background: var(--amber-bg); color: var(--amber); }
+    .validation h3 { font-size: 21px; margin-bottom: 9px; }
+    .validation p { font-size: 17px; line-height: 1.65; margin: 0; }
+    .verified p { color: #405e4f; }
+    footer { margin-top: 20px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 16px; }
+    footer strong { color: var(--ink); font-weight: 650; }
+    .capture { background: var(--paper); }
+    .capture .frame { margin: 0; }
+    @media print {
+      @page { size: 1600px 1200px; margin: 0; }
+      body { background: var(--paper); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .frame { width: 1600px !important; height: 1200px !important; margin: 0 !important; }
+      .canvas { transform: none !important; }
+    }
+  </style>
+</head>
+<body>
+<div class="frame"><main class="canvas" aria-label="Thermal Agent 修复闭环强化说明">
+  <header>
+    <div class="brand"><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBzdGFuZGFsb25lPSJubyI/Pgo8IURPQ1RZUEUgc3ZnIFBVQkxJQyAiLS8vVzNDLy9EVEQgU1ZHIDIwMDEwOTA0Ly9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9UUi8yMDAxL1JFQy1TVkctMjAwMTA5MDQvRFREL3N2ZzEwLmR0ZCI+CjxzdmcgdmVyc2lvbj0iMS4wIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiB3aWR0aD0iNjgwIiBoZWlnaHQ9IjYzMCIgdmlld0JveD0iMjkwIDE4NSA2ODAgNjMwIgogcHJlc2VydmVBc3BlY3RSYXRpbz0ieE1pZFlNaWQgbWVldCI+Cgo8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLjAwMDAwMCwxMjU0LjAwMDAwMCkgc2NhbGUoMC4xMDAwMDAsLTAuMTAwMDAwKSIKZmlsbD0iIzAwMDAwMCIgc3Ryb2tlPSJub25lIj4KPHBhdGggZD0iTTUyMDAgMTA1MjkgYy05NiAtNCAtMTk1IC0xMiAtMjIwIC0xNyAtMjE3IC01MiAtNDg1IC0xODggLTY1MCAtMzMxCi05NiAtODMgLTIzOSAtMjIyIC0yNjIgLTI1NCAtMTcgLTI0IC0xOCAtMzAgLTYgLTQ0IDE1IC0xOSA0MTAgLTIxNCA1ODggLTI5MAoxNDEgLTYxIDI3MCAtMTA0IDQxNSAtMTQwIGwxMTAgLTI2IDEwMTMgLTQgMTAxMiAtNSAwIDU2MSAwIDU2MSAtOTEyIC0yCmMtNTAyIDAgLTk5MiAtNSAtMTA4OCAtOXoiLz4KPHBhdGggZD0iTTM5MTAgOTc2MyBjLTIyMyAtMjM5IC0zNjMgLTQ0NCAtNDUzIC02NjMgLTEzMSAtMzE3IC04NyAtNzE3IDExMAotMTAxMiA2NiAtOTkgMTk3IC0yMzQgMzA2IC0zMTcgMTc2IC0xMzMgMjM2IC0xNjUgOTkxIC01MjYgMTQ3IC03MSAzMTMgLTE1NQozNjggLTE4NyAzNDkgLTIwMSA1MzMgLTQxOSA1NzkgLTY4NSA4IC00MyAxMCAtMTI1IDYgLTIyOCBsLTUgLTE2MCA4NSA4OQpjMjM0IDI0OCAzNTMgNDg4IDM4NCA3NzUgMjcgMjQ3IC00NiA1MzAgLTE4NyA3MjggLTYwIDg0IC0yMDAgMjMwIC0yODggMzAxCi0xNTggMTI3IC0yODggMjAyIC04MTYgNDcyIC02NjQgMzM5IC04MTYgNDM2IC05NDUgNjA0IC0xMTUgMTUxIC0xNjEgMjk3Ci0xNTIgNDc1IDcgMTM1IDMwIDIyNCAxMDQgMzk5IDEzIDMxIC0yMSA2IC04NyAtNjV6Ii8+CjxwYXRoIGQ9Ik01OTc0IDg3MzIgYzkgLTE1IDI5OCAtMTY3IDExNjYgLTYxMiAyMjggLTExNyA0NDUgLTIzMyA0ODEgLTI1NwoxMzcgLTg5IDIwMCAtMTg2IDIyMCAtMzM0IDE2IC0xMTUgNyAtMjA4IC0yOSAtMzA3IC04NSAtMjMwIC0yNTkgLTQwMyAtNDg4Ci00ODIgLTk4IC0zNSAtMTM4IC0zOSAtNDIzIC01MCAtMTUxIC01IC0yNzYgLTEyIC0yNzkgLTE1IC03IC03IDI0IC00NiA4MzYKLTEwNjIgbDc3NyAtOTcyIDU3NSAwIGMzMTYgMCA1OTIgMyA2MTQgNyBsMzggNyAtMTEzIDEzNSBjLTE3MCAyMDMgLTQ2NiA1NDkKLTk0NCAxMTA1IC01MTcgNjAwIC02MzUgNzM4IC02MzUgNzQ1IDAgMyA0OSAxNSAxMDkgMjcgMzYzIDc1IDY2NyAyNTIgODM3CjQ4OSA1NiA3OCAxMjYgMjI4IDE1MCAzMTkgMjYgMTAwIDI2IDM2MyAwIDQ1NSAtMjcgOTQgLTEwNiAyNTYgLTE1OSAzMjUgLTE0MgoxODYgLTM2MyAzNDAgLTYwMiA0MjAgLTE3NiA1OSAtMTI5IDU3IC0xMTc0IDYyIC02NTQgNCAtOTYxIDIgLTk1NyAtNXoiLz4KPHBhdGggZD0iTTM5MzUgNjQyMyBjLTQyIC0xMTUgLTExNCAtMjU2IC0xOTYgLTM3OSAtNTYgLTg0IC0xMTEgLTE0OCAtMjM4Ci0yNzUgLTkxIC05MSAtMjAzIC0xOTQgLTI0OCAtMjI4IC00OSAtMzggLTgwIC02OCAtNzYgLTc1IDMgLTYgNDUgLTU1IDkxCi0xMDkgMTM0IC0xNTUgMzUzIC0zNDUgNTU2IC00ODIgbDEwMCAtNjcgMjAgMjQgYzEyIDE0IDQxIDUzIDY2IDg4IDYwIDg0IDIwMAoyMjUgMjgwIDI4MiAxNDEgMTAxIDI3MiAxNjMgNTMwIDI1MyAyOTkgMTA0IDUxOCAxOTkgNjQ1IDI3OSA5NiA2MSAyNDcgMTY4CjI0MyAxNzEgLTIgMiAtNDYgLTggLTk4IC0yMyAtOTAgLTI1IC0xMDcgLTI2IC0zMzAgLTI3IC0yMzEgMCAtMjM3IDEgLTMzNSAyOQotMzI5IDk2IC01NjggMjM3IC04NDAgNDk1IC03MCA2NyAtMTMxIDEyMSAtMTM1IDEyMSAtNCAwIC0yMCAtMzUgLTM1IC03N3oiLz4KPHBhdGggZD0iTTkzNTAgMzk5MiBjMCAtNiAxMSAtMjQgMjUgLTQxIDI3IC0zMSA4NiAtMTUzIDc5IC0xNjAgLTMgLTMgLTkxIC03Ci0xOTcgLTEwIC0xNjIgLTUgLTE5MiAtOCAtMTkyIC0yMSAwIC0xMyAyNSAtMTUgMTUzIC0xOCAxMDUgLTIgMTUyIC02IDE1MgotMTQgMCAtNDYgLTE0NCAtMTk5IC0yMjcgLTI0MiAtMjkgLTE0IC01NCAtMzAgLTU4IC0zNiAtOCAtMTMgMjEgLTExNyA0MQotMTQ4IDE1IC0yMiAxNyAtMjMgNDAgLTcgMTMgOCA3MCAyMyAxMjcgMzIgNTYgOCAxOTAgMzAgMjk3IDQ4IDIxNyAzNiAxOTYgNDAKMjQzIC0zNSA0MCAtNjMgMTE1IC00NyAxMzggMjkgMTUgNTAgLTYgOTYgLTcwIDE1MiAtNzMgNjQgLTI1MSAxNDQgLTI1MSAxMTIKMCAtNSAyNSAtMzkgNTQgLTc4IDQzIC01NSA1MiAtNzIgNDEgLTc4IC0yMiAtMTIgLTQ2MiAtMjIgLTQ1MCAtMTAgMTggMTggMjI5CjE2MCAyNjMgMTc3IDI3IDE0IDMxIDIwIDIzIDM1IC02IDEwIC0yNSAyNCAtNDMgMzIgbC0zMyAxNCA2MCA2IGMzMyA0IDE1OCA3CjI3NyA4IDE0NiAxIDIxOSA1IDIyNCAxMiA4IDEzIC0xMDEgMTI2IC0xMzAgMTM1IC0xNiA1IC0zMiAtNiAtNzIgLTUwIGwtNTEKLTU2IC05OSAwIGMtNTQgMCAtMTA5IDMgLTEyMSA2IC0yMSA2IC0yMSA4IC04IDI3IDM4IDU0IDUgMTI1IC03MyAxNTggLTUzIDIzCi0xNjIgMzcgLTE2MiAyMXoiLz4KPHBhdGggZD0iTTMzODAgMzg1MCBsMCAtMTQwIC0xMzAgMCBjLTExMSAwIC0xMzIgLTIgLTEzNyAtMTYgLTEwIC0yNyAxNyAtMzQKMTQ1IC0zNCBsMTIyIDAgMCAtMTQ0IDAgLTE0NCAtMTU0IC0zIGMtODUgLTIgLTE1OCAtOCAtMTYzIC0xMiAtNCAtNSAxIC0xNQoxMiAtMjMgMTcgLTEzIDgxIC0xNSA0MjIgLTEyIDQ0NSAzIDQ1MCA0IDM5NyA1OSAtNTMgNTYgLTEwMyA5MSAtMTIxIDg0IC0xMAotMyAtMzMgLTI2IC01MiAtNTAgbC0zMyAtNDUgLTc0IDAgLTc0IDAgMCAxNDMgMCAxNDQgMTQ1IDcgYzgwIDQgMTUyIDkgMTYwCjEyIDI4IDExIDE1IDM0IC01MiA4OSBsLTY3IDU1IC01MSAtNTUgYy00NiAtNTAgLTU1IC01NSAtOTMgLTU1IGwtNDIgMCAwIDk5CmMwIDk3IDEgMTAwIDI4IDExOSAxOSAxNCAyNCAyNCAxNyAzMSAtMTQgMTQgLTEwNSAzMSAtMTYxIDMxIGwtNDQgMCAwIC0xNDB6Ii8+CjxwYXRoIGQ9Ik00ODAwIDM5MDQgYzAgLTQ5IC00IC05NCAtOCAtMTAwIC00IC02IC01OCAtMTQgLTEyNiAtMTggLTY1IC0zCi0xMjIgLTkgLTEyNyAtMTIgLTI0IC0xNCAxMSAtMjIgMTI2IC0yOSBsMTI1IC03IDAgLTI1NCAwIC0yNTQgLTE1NCAwIGMtODUgMAotMTU3IC00IC0xNjAgLTkgLTEzIC0yMSAyOCAtMzAgMTcyIC0zOCBsMTUzIC04IC00OSAtNzEgYy0yNyAtMzggLTEwNSAtMTIzCi0xNzMgLTE4NyAtNjcgLTY0IC0xMjAgLTEyMCAtMTE3IC0xMjMgMTAgLTkgMTM3IDQ5IDI0MiAxMTAgMTAxIDYwIDIzOCAxNzkKMjc3IDI0MiBsMjEgMzQgMjAzIDAgMjAzIDAgMzAgLTUyIGM1NiAtOTggMTYxIC0yMDYgMjY5IC0yNzUgMTAwIC02NCAxMTMgLTYyCjE1MyAxNyAxMSAyMSAzMyA0OCA1MSA2MCAxNyAxMyAyNyAyNiAyMiAzMSAtNCA0IC00OSAyMCAtOTggMzQgLTEwNSAzMCAtMjc1CjExMSAtMzI1IDE1NCBsLTM1IDMwIDEzMSAxIGMxODMgMCAzMTQgMTAgMzE0IDI0IDAgNyAtMjYgMzYgLTU3IDY3IC05NiA5MgotODUgOTAgLTE1MSAyMCAtNTUgLTU4IC02MCAtNjEgLTEwNSAtNjEgbC00NyAwIDAgMjYwIDAgMjYwIDE1MyAwIGM4NSAwIDE1NwozIDE2MCA2IDExIDEyIC0xMSA0MSAtNzQgOTUgbC02MiA1MyAtNDYgLTUxIGMtNDcgLTUzIC04OSAtNzcgLTExNiAtNjcgLTExIDQKLTE1IDIxIC0xNSA1OCAwIDUzIDExIDc2IDQ0IDk0IDE4IDkgMTggMTAgLTUgMjUgLTE0IDggLTYyIDE4IC0xMTEgMjIgbC04OCA3CjAgLTk2IGMwIC02OSAtNCAtOTggLTEyIC0xMDEgLTcgLTIgLTEwNiAtNiAtMjIwIC0xMCBsLTIwOCAtNiAwIDY2IGMwIDYwIDIKNjYgMjUgNzcgMTQgNiAyNCAxOCAyMyAyNyAtNCAxOCAtMzcgMjcgLTEzMyAzNiBsLTc1IDcgMCAtODh6IG01OTIgLTE3MCBjNQotMyA4IC0zMiA4IC02NSBsMCAtNTkgLTIyMCAwIC0yMjAgMCAwIDcxIDAgNzIgMjEyIC03IGMxMTcgLTQgMjE2IC0xMCAyMjAKLTEyeiBtNiAtMjQxIGwtMyAtNjggLTIxNyAtMyAtMjE4IC0yIDAgNzAgMCA3MCAyMjAgMCAyMjEgMCAtMyAtNjd6IG0tMjgKLTEyMiBjMjMgLTYgMjUgLTEyIDI4IC03NCBsMyAtNjcgLTIyMSAwIC0yMjAgMCAwIDc1IDAgNzUgMTkzIC0xIGMxMDUgLTEgMjAzCi00IDIxNyAtOHoiLz4KPHBhdGggZD0iTTc3NzYgMzkzNCBsLTUwIC01NiAtMjk1IDQgYy0yNzYgNSAtMzAwIDYgLTM1OSAyOCAtMzUgMTIgLTY2IDE5Ci03MCAxNiAtMyAtNCAtOSAtMTg4IC0xMyAtNDA5IC03IC00MTkgLTEyIC00NjggLTYxIC02NDcgLTExIC00MSAtMzggLTExOQotNjAgLTE3MyAtMjMgLTU0IC0zNyAtMTAxIC0zMyAtMTA1IDEwIC0xMCAxMDEgOTEgMTU2IDE3NiA1NiA4NSAxMDEgMTk2IDEyMwozMDIgMTcgODIgMzYgNDE3IDM2IDYyOCBsMCAxMzIgMTYxIDAgMTYxIDAgLTUgLTMyIGMtNCAtMTggLTkgLTYyIC0xMyAtOTYgLTQKLTQxIC0xMiAtNjYgLTIxIC02OSAtOCAtMyAtNTIgNyAtOTkgMjMgLTUxIDE3IC04OCAyNCAtOTMgMTggLTE3IC0xOCAtMTkKLTU0NiAtMiAtNTczIDE1IC0yNCAxMDAgLTUgMTMyIDMwIDIwIDIxIDM2IDI5IDYyIDI5IGwzNSAwIDMgLTE2MiBjMyAtOTAgMwotMTg3IDEgLTIxNSBsLTQgLTUzIC04MyAwIGMtNDYgMCAtODcgLTUgLTkwIC0xMCAtNCAtNiAxMSAtMTggMzIgLTI2IDUzIC0yMgo4MSAtNTEgOTQgLTk3IDEwIC0zOCAxMSAtMzkgNDcgLTMyIDIwIDQgNTYgMTUgODAgMjUgNzAgMzEgNzUgNTQgODAgMzMzIGw0CjIzNyAzMyAwIGM0NyAwIDY1IC05IDc2IC0zNiA3IC0yMCAxNiAtMjQgNDcgLTI0IDIyIDAgNTMgNSA3MSAxMSBsMzEgMTEgMAoyMTYgYzAgMjA1IDEgMjE3IDIxIDIzOCAyOCAzMCAxOSA1MiAtMzkgOTIgLTU5IDQwIC03OCA0MCAtMTE3IDIgLTMyIC0zMSAtMzIKLTMxIC0xMzYgLTI4IGwtMTA0IDMgNzMgNzQgYzM5IDQwIDcyIDc3IDcyIDgxIDAgNSAtMTUgMTQgLTMyIDIxIC0zMCAxMyAtMTQKMTQgMTYyIDE5IDE2MyA0IDE5NSA3IDE5NyAyMCAzIDE1IC0xMjQgMTIzIC0xNDkgMTI3IC03IDEgLTM1IC0yMyAtNjIgLTUzegptLTM2IC00MjkgbDAgLTg1IC0xODUgMCAtMTg1IDAgMCA4NSAwIDg1IDE4NSAwIDE4NSAwIDAgLTg1eiBtLTEzIC0xMzggYzQgLTUKMTAgLTQ0IDEyIC04OCBsMyAtNzkgLTE4NiAwIC0xODYgMCAwIDcwIGMwIDU3IDQgNzQgMjEgOTEgMTkgMTkgMzAgMjAgMTc0IDE3Cjg0IC0yIDE1NyAtNyAxNjIgLTExeiIvPgo8cGF0aCBkPSJNNjY0MCAzOTQyIGMwIC01IDE4IC0zMyA0MSAtNjMgMjMgLTMwIDU2IC04NyA3NCAtMTI2IDM0IC03MiAzNCAtNzMKNzMgLTczIDQ1IDAgNjggMjAgODMgNzQgMTMgNDggLTEzIDkyIC03OSAxMzQgLTczIDQ3IC0xOTIgODAgLTE5MiA1NHoiLz4KPHBhdGggZD0iTTg3MTAgMzkzMiBjMCAtNiA1IC0xNCAxMSAtMTggMjEgLTEzIDk3IC0xNDAgMTA4IC0xODIgMTQgLTUyIDQ4Ci03NyA5MCAtNjcgODMgMTggOTQgMTI0IDE5IDE5MSAtNTYgNTIgLTIyOCAxMDkgLTIyOCA3NnoiLz4KPHBhdGggZD0iTTI4OTYgMzg4MCBsLTM4IC01MCAtMjA5IDAgYy0xOTcgMCAtMjA5IC0xIC0yMDkgLTE5IDAgLTIxIDQwIC0zMQoxMzMgLTMxIDU0IDAgNTcgLTEgNTcgLTI1IDAgLTQyIC0xMDggLTQwMSAtMTcxIC01NjkgLTMzIC04OCAtNTggLTE2NCAtNTYKLTE3MCAyIC02IDM4IDI1IDgwIDY5IGw3NyA4MCAwIC0yNzcgMCAtMjc4IDQxIDAgYzMxIDAgNDcgNiA3MCAyOSAyNyAyNyAyOQozNSAyOSAxMDAgMCA2OCAxIDcxIDI0IDcxIDEzIDAgNDQgMyA3MCA2IGw0NiA3IDAgLTM2IGMwIC00OCAyMyAtNzAgNjQgLTYxCjc3IDE3IDcyIDQgNzkgMTk2IDQgOTUgNyAyMTcgNyAyNzAgMCA5MCAyIDk5IDI2IDEyOCBsMjcgMzEgLTQxIDQyIGMtMjMgMjQKLTU1IDUwIC03MSA2MCBsLTI4IDE3IC00MSAtNDUgYy00MCAtNDQgLTQyIC00NSAtMTA1IC00NSAtMzUgMCAtNjYgMyAtNzAgNgotMyAzIDE0IDYzIDM5IDEzMyAyNSA2OSA1MyAxNTUgNjMgMTkxIGwxOCA2NSAxMzMgNyBjMTY2IDkgMTcwIDEwIDEzOSA0NSAtMzUKMzggLTExOSAxMDMgLTEzMyAxMDMgLTYgMCAtMjkgLTIyIC01MCAtNTB6IG0tNTYgLTc4NSBsMCAtMjQ2IC02NyAzIC02OCAzIC0zCjE0MCBjLTIgNzcgMCAxODYgMyAyNDMgbDcgMTAyIDY0IDAgNjQgMCAwIC0yNDV6Ii8+CjxwYXRoIGQ9Ik02ODc4IDM0OTMgYy0zNyAtNzYgLTk3IC0yMDMgLTEzNiAtMjgzIC0zOCAtODAgLTc4IC0xNTMgLTg5IC0xNjMKLTExIC0xMCAtNDAgLTIxIC02MyAtMjUgLTU2IC05IC02MCAtMjQgLTE1IC01MiA1NSAtMzQgNTkgLTQ5IDU3IC0yMDAgLTMKLTEzNCAtMiAtMTM2IDIzIC0xNjAgNTAgLTQ3IDEyNyAtMTkgMTU0IDU3IDEzIDM3IDEyIDQ5IC0xMyAxNTIgbC0yNyAxMTIgMjYKMTAyIGMxNSA1NiA1MyAxOTQgODUgMzA3IDY3IDIzMyA4MSAyOTAgNzEgMjkwIC00IDAgLTM3IC02MiAtNzMgLTEzN3oiLz4KPHBhdGggZD0iTTY1NDAgMzYxNyBjMCAtNCAxNyAtMzMgMzggLTY1IDIxIC0zMyA0OCAtODcgNjEgLTEyMSAxMiAtMzMgMzAgLTY1CjQxIC03MSAyNSAtMTMgNjIgMSA4OSAzNiA0OCA2MSA4IDE0MSAtOTYgMTkzIC00MiAyMSAtMTMzIDQwIC0xMzMgMjh6Ii8+CjxwYXRoIGQ9Ik04NjE4IDM1ODkgYzEyIC0xOSA0MyAtNzYgNjggLTEyNyAyNSAtNTEgNTYgLTk5IDY5IC0xMDggMjEgLTE0IDI2Ci0xNCA1NCAwIDM5IDIwIDUxIDQ0IDUxIDk3IDAgMzUgLTYgNDcgLTM3IDc5IC0zOCAzNyAtMTI0IDc2IC0xOTIgODggbC0zNSA1CjIyIC0zNHoiLz4KPHBhdGggZD0iTTg5ODMgMzUxOCBjLTI4IC01MSAtOTIgLTE3NCAtMTQzIC0yNzMgLTUxIC05OSAtOTkgLTE4OCAtMTA4IC0xOTgKLTggLTkgLTMzIC0yMCAtNTMgLTIzIC0yMSAtNCAtNDYgLTEyIC01NiAtMTkgLTE1IC0xMSAtMTQgLTE0IDE0IC0yOSA2NiAtMzMKNzMgLTU0IDczIC0yMDMgMCAtNzcgNSAtMTQzIDExIC0xNTUgNiAtMTEgMjYgLTI2IDQ1IC0zNCAzMCAtMTMgMzggLTEzIDYzIDEKNzAgMzYgODUgODkgNTUgMjAwIC00MSAxNTggLTQ0IDEzNSA4MSA1MzggNDcgMTUyIDg1IDI3OSA4NSAyODIgMCAzIC00IDUgLTgKNSAtNSAwIC0zMSAtNDIgLTU5IC05MnoiLz4KPHBhdGggZD0iTTMzODcgMzI3MyBjLTQgLTMgLTcgLTYyIC03IC0xMzAgbDAgLTEyMyAtMTQ1IDAgYy0xMTcgMCAtMTQ1IC0zCi0xNDUgLTE0IDAgLTIxIDMzIC0yNiAxNjggLTI2IGwxMjIgMCAwIC0xNzAgMCAtMTcwIC0yMDEgMCBjLTE4NiAwIC0yMDAgLTEKLTE5NyAtMTcgMyAtMTcgMzQgLTE4IDQ2MCAtMjEgNDU4IC0yIDUxOSAyIDUwMSAzMiAtMTYgMjggLTEyOSAxMTYgLTE0OCAxMTYKLTEyIDAgLTM2IC0yMSAtNjIgLTU0IGwtNDEgLTU0IC02OSA2IGMtMzcgMiAtNzEgMTAgLTc1IDE2IC00IDYgLTggNzkgLTggMTYzCmwwIDE1MSAxNjkgNCBjOTMgMSAxNzMgNyAxNzggMTEgOCA5IC03NyA5MyAtMTI1IDEyNSAtMjMgMTUgLTI1IDE1IC00NCAtOQotNTUgLTY4IC02OCAtNzggLTExMiAtODQgLTI0IC00IC00OSAtNCAtNTUgMCAtNiAzIC0xMSAzOSAtMTEgODQgMCA2NSAzIDgxCjIwIDk2IDQxIDM3IDI3IDQ3IC04NSA2MCAtMjcgNCAtNTcgOSAtNjYgMTEgLTggMiAtMTggMSAtMjIgLTN6Ii8+CjxwYXRoIGQ9Ik05NzAxIDMwMzIgYzAgLTMxNiA2IC0zNzQgNDIgLTQxMCAyNSAtMjUgMzUgLTI3IDExOCAtMzEgMTI1IC00IDE3Mgo0IDIwOSAzOSAzNiAzNCA0MCA3OCA5IDExOSAtMTYgMjIgLTIyIDQ5IC0yNiAxMTUgLTMgNDggLTEwIDg5IC0xNCA5MiAtNCAyCi0xMyAtMTUgLTE5IC0zOCAtMzUgLTEzNSAtNjcgLTE4OCAtMTE0IC0xODggLTQ0IDAgLTUwIDI4IC01NCAyNDAgLTMgMTY0IC0xCjIwMiAxMiAyMzUgMjIgNTIgMTEgNjEgLTg2IDY5IGwtNzggNiAxIC0yNDh6Ii8+CjxwYXRoIGQ9Ik05MTQ2IDMxNzMgYy0xOSAtMjk0IC01MCAtMzkxIC0xNjYgLTUyOCAtNzUgLTg4IC02NCAtOTkgMzggLTM3IDEzMQo3OSAyMTQgMTc0IDI0NiAyODIgOSAzMCAyMSAxMDkgMjYgMTc1IDExIDEyOSAxNiAxNTUgMzEgMTU1IDUgMCA5IDcgOSAxNSAwCjIyIC00MiAzNSAtMTE1IDM1IGwtNjMgMCAtNiAtOTd6Ii8+CjxwYXRoIGQ9Ik05NDIyIDI5MzggbDMgLTMzMyAyNSAtMyBjNDIgLTYgOTkgMTYgMTA0IDQxIDMgMTIgNyAxNDMgOSAyOTEgNAoyMzUgNiAyNzEgMjEgMjgxIDkgNyAxNiAxNyAxNiAyMyAwIDE2IC02NSAzMiAtMTI4IDMyIGwtNTIgMCAyIC0zMzJ6Ii8+CjxwYXRoIGQ9Ik01MDkwIDMwMTMgYzAgLTEyMCAxMSAtMTEzIC0xNjMgLTExMyAtOTcgMCAtMTE5IC0zIC0xMjQgLTE1IC0zIC05Ci0yIC0xOSAxIC0yMyA0IC00IDcwIC04IDE0NyAtMTAgbDEzOSAtNCAwIC0xMDQgMCAtMTA0IC0yNjUgMCBjLTIxOSAwIC0yNjUKLTIgLTI2NSAtMTQgMCAtNyAxMCAtMTYgMjMgLTIwIDM3IC0xMCAxMjMxIC03IDEyNDcgNCAxMiA3IDExIDEyIC01IDMwIC0yMwoyNSAtMTQwIDEyMCAtMTQ4IDEyMCAtMyAwIC0yNyAtMjcgLTUzIC02MCBsLTQ3IC02MCAtMTYxIDIgLTE2MSAzIC0zIDEwMSAtMwoxMDEgODMgNiBjNDYgNCAxMTIgNyAxNDggNyAxMDAgMCAxMDMgOCAyOSA3OSAtMzUgMzMgLTY3IDYxIC03MCA2MSAtMyAwIC0yOQotMjMgLTU3IC01MSAtNDUgLTQ1IC01NCAtNTAgLTg5IC00NyAtMzYgMyAtMzggNSAtNDEgNDMgLTUgNjAgNiAxMDMgMjggMTEwCjExIDQgMjAgMTEgMjAgMTYgMCAxNiAtNDYgMjggLTEzMCAzNSBsLTgwIDcgMCAtMTAweiIvPgo8cGF0aCBkPSJNNzI0OSAzMDIzIGMtMjUgLTY3IC0xMDYgLTIxNiAtMTY2IC0zMDYgLTM2IC01NCAtNjMgLTEwMCAtNjAgLTEwMwoxOCAtMTkgMTc5IDEwNCAyNjQgMjAzIDMyIDM3IDc2IDg1IDk3IDEwNyBsNDAgMzkgLTI1IDE5IGMtMjggMjMgLTExMyA2OAotMTI5IDY4IC02IDAgLTE1IC0xMiAtMjEgLTI3eiIvPgo8cGF0aCBkPSJNNzY5MCAzMDIwIGMwIC01IDIxIC00MiA0NyAtODIgMjYgLTQwIDYzIC0xMTEgODEgLTE1OCAxOSAtNDcgNDEKLTkzIDQ5IC0xMDIgMjMgLTI1IDY1IC0yMiA5MiA2IDc2IDgxIC0yIDIxOCAtMTc3IDMwOSAtNzIgMzggLTkyIDQ0IC05MiAyN3oiLz4KPHBhdGggZD0iTTM5MzUgMjA3NSBjLTgzIC0yOSAtMTQxIC0xMzEgLTExNSAtMjAwIDI1IC02NyA3MiAtOTYgMjI2IC0xNDQgMTEwCi0zNCAxNDQgLTU5IDE0NCAtMTA3IDAgLTY5IC04MCAtMTEzIC0xNzQgLTk1IC02MiAxMSAtOTYgMzYgLTExNCA4MiAtMTQgMzcKLTE3IDM5IC01OCAzOSAtMjQgMCAtNDYgLTUgLTQ5IC0xMSAtMTMgLTIwIDI2IC05NyA2OSAtMTM3IDU3IC01MiAxMDAgLTY1CjIwMCAtNjAgMTUxIDggMjI5IDcxIDIyOCAxODMgMCA2NCAtMjYgMTE0IC03NSAxNDQgLTE4IDEwIC03OSAzMyAtMTM3IDUxCi0xNTMgNDcgLTE4NyA3OCAtMTU2IDEzOSAxOSAzNiA3MiA1NiAxMzEgNDggNjUgLTkgOTUgLTI3IDExNiAtNzAgMTQgLTI3IDI1Ci0zNyAzNSAtMzMgOSAzIDI3IDYgNDEgNiAyNCAwIDI1IDMgMjAgMzUgLTggNDggLTUwIDEwMCAtMTAxIDEyNCAtNTEgMjUgLTE2OQoyOCAtMjMxIDZ6Ii8+CjxwYXRoIGQ9Ik00NzAyIDIwMzMgbDMgLTQ4IDQ4IC0zIDQ3IC0zIDAgNTAgMCA1MSAtNTEgMCAtNTAgMCAzIC00N3oiLz4KPHBhdGggZD0iTTUyMzIgMTc5MSBsMyAtMjg5IDI0IC0yNiBjMjEgLTIyIDMzIC0yNiA4MyAtMjYgbDU5IDAgLTMgMzMgYy0yIDI2Ci04IDMzIC0yOCAzNSAtNDggNiAtNTAgMTcgLTUwIDI5OSBsMCAyNjMgLTQ2IDAgLTQ1IDAgMyAtMjg5eiIvPgo8cGF0aCBkPSJNNTc0MiAyMDMzIGwzIC00OCA0OCAtMyA0NyAtMyAwIDUwIDAgNTEgLTUxIDAgLTUwIDAgMyAtNDd6Ii8+CjxwYXRoIGQ9Ik02MjgwIDE3NjUgbDAgLTMxNSA1MCAwIDUwIDAgMCAxNDEgMCAxNDIgNDYgLTYgYzU0IC02IDg1IC0zMiAyMDIKLTE3MiA0MSAtNDkgODAgLTkzIDg2IC05NyAxNCAtOSAxMTYgLTEwIDExNiAtMSAwIDEwIC00NiA2NyAtMTQyIDE3OSBsLTg3CjEwMiAzNSA2IGM3OCAxNSAxNDIgMTExIDEyOSAxOTQgLTkgNjAgLTYwIDExNiAtMTIwIDEzMSAtMjQgNiAtMTE2IDExIC0yMDQKMTEgbC0xNjEgMCAwIC0zMTV6IG0zNDEgMjIxIGMzOSAtMTYgNTIgLTEwOCAyMSAtMTQ2IC0xNyAtMjEgLTI5IC0yMyAtMTQwCi0yOCBsLTEyMiAtNSAwIDk4IDAgOTggMTEzIC02IGM2MSAtMiAxMTkgLTggMTI4IC0xMXoiLz4KPHBhdGggZD0iTTg2NzAgMjAyMyBjLTMzIC02IC00MCAtMTkgLTQwIC03NSAwIC00NSAtMSAtNDcgLTMyIC01MCAtMjggLTMgLTM0Ci03IC0zNiAtMzIgLTQgLTMxIDEwIC00NiA0NiAtNDYgMjIgMCAyMiAtMiAyMyAtMTQ3IDEgLTgyIDQgLTE1OSA4IC0xNzIgMTEKLTM5IDUwIC02MCAxMjQgLTY3IGw2OCAtNyAtMyA0NCBjLTMgNDQgLTMgNDQgLTQzIDQ3IC02MCA1IC02NSAxNyAtNjUgMTc0IGwwCjEzOCA1NiAwIDU1IDAgLTMgMzMgYy0zIDMxIC00IDMyIC01NSAzNSBsLTUyIDMgLTMgNjEgYy0zIDY0IC03IDY4IC00OCA2MXoiLz4KPHBhdGggZD0iTTcyNzUgMTkwMSBjLTEyNSAtMzEgLTE5NCAtMTQ3IC0xNjYgLTI4MSAzMSAtMTUyIDE4MiAtMjI1IDMyMSAtMTU1Cjc1IDM4IDEwNCA4OCAxMDkgMTg3IDIgNTYgLTIgOTIgLTEzIDEyMiAtMzggOTkgLTE0NSAxNTMgLTI1MSAxMjd6IG0xMDYgLTg3CmM1OCAtMjkgODcgLTE0MyA1NSAtMjE3IC0yMCAtNDggLTUwIC02OSAtMTA0IC03NSAtNDQgLTQgLTUzIC0xIC04NCAyNyAtMTAwCjg4IC00OSAyODAgNzUgMjgxIDE1IDAgNDIgLTcgNTggLTE2eiIvPgo8cGF0aCBkPSJNNzk5NyAxODk2IGMtOTkgLTM2IC0xNDcgLTEwOSAtMTQ3IC0yMjQgMCAtODMgOCAtMTA3IDUxIC0xNTYgNDYKLTUzIDk3IC03NiAxNjYgLTc2IDEzNSAxIDIyMyA5MiAyMjMgMjMwIDAgNzAgLTE4IDExOCAtNjEgMTY1IC02MiA2NyAtMTQ5IDkwCi0yMzIgNjF6IG0xNTQgLTEwNSBjMzggLTM4IDM5IC00MSAzOSAtMTA5IDAgLTg4IC0xMSAtMTE3IC01MiAtMTQyIC02NyAtNDAKLTE0OSAtMTUgLTE4MiA1NSAtMjggNTggLTE5IDE0NiAyMCAxODYgNTkgNjMgMTE5IDY3IDE3NSAxMHoiLz4KPHBhdGggZD0iTTU3NDAgMTY3NSBsMCAtMjI1IDUwIDAgNTAgMCAwIDIyNSAwIDIyNSAtNTAgMCAtNTAgMCAwIC0yMjV6Ii8+CjxwYXRoIGQ9Ik00NzA3IDE3MjMgYy00IC05MSAtNyAtMTkwIC03IC0yMjAgbDAgLTUzIDUwIDAgNTAgMCAwIDIyMCAwIDIyMAotNDMgMCAtNDQgMCAtNiAtMTY3eiIvPgo8L2c+Cjwvc3ZnPgo=" alt="">Thermal Agent</div>
+    <div class="edition">工程能力更新 · 2026.10.29</div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <p class="context">DSH × AEDT × 模型服务</p>
+      <h1>修复更可控，<br><span>结果更可验证。</span></h1>
+      <p class="lead">在已有插件修复链路上，强化启动检查、异常处理与验收证据。<br>让一次故障，从发现问题到重试结果，都有清楚的记录。</p>
+    </div>
+    <aside class="proof" aria-label="本轮本地验证结果">
+      <div class="number"><b>87</b><span>项回归通过</span></div>
+      <p>App 已重启 · Core 正常<br>DSH READY · 对话界面可加载</p>
+      <small>本机 macOS 验证结果<br>Windows 安装包已生成并通过资源检查</small>
+    </aside>
+  </section>
+
+  <section class="workflow" aria-labelledby="workflow-title">
+    <div class="workflow-head"><h2 id="workflow-title">在修复流程中，补齐检查与验收</h2><p>通过验证后应用候选，再重试原操作</p></div>
+    <div class="flow">
+      <div class="step"><strong>检查修复条件</strong><span>环境 · 版本 · 预算</span></div><span class="arrow" aria-hidden="true">→</span>
+      <div class="step"><strong>DSH 生成候选</strong><span>模型读取故障与源码</span></div><span class="arrow" aria-hidden="true">→</span>
+      <div class="step"><strong>AEDT 工程验证</strong><span>按配置运行验证样例</span></div><span class="arrow" aria-hidden="true">→</span>
+      <div class="step"><strong>原作业重试一次</strong><span>保留原故障与新结果</span></div><span class="arrow" aria-hidden="true">→</span>
+      <div class="step"><strong>导出验收证据</strong><span>关联记录 · 校验产物</span></div>
+    </div>
+  </section>
+  <p class="scope"><strong>本轮作业范围</strong>任务草稿阶段：CAD 导入（INSPECT） · 模型生成（PREPARE） · 模型验证（VALIDATE）</p>
+
+  <section aria-labelledby="improvements-title">
+    <div class="section-head"><h2 id="improvements-title">这一次，具体强化了哪里？</h2><p>沿用现有修复能力，补齐可操作、可追踪的验收路径</p></div>
+    <div class="improvements">
+      <article class="improvement">
+        <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M11 5H7a2 2 0 0 0-2 2v20a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4M12 3h8v5h-8zM10 16l3 3 8-8M10 24h12"/></svg></div>
+        <div><h3>先检查，再启动</h3><p>失败作业中列出 11 项前置检查。环境、插件版本、工程样例与预算不满足时，直接说明具体原因。</p></div>
+      </article>
+      <article class="improvement">
+        <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3l12 5v8c0 7-12 13-12 13S4 23 4 16V8zM16 10v8M16 23h.01"/></svg></div>
+        <div><h3>异常有明确结果</h3><p>识别模型错误、DSH 失联与超时。中断后不自动重放，避免晚到结果继续触发重试或回滚。</p></div>
+      </article>
+      <article class="improvement">
+        <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M12 6H5v8h8V6zM20 18h7v8h-8v-8M13 10h8v8M9 14v9h10M20 5h7v7h-7z"/></svg></div>
+        <div><h3>证据连成一条线</h3><p>关联原故障、候选版本、DSH 会话与重试作业。核验输入、配置和产物的 SHA-256，保留完整诊断。</p></div>
+      </article>
+      <article class="improvement">
+        <div class="symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 5h24v18H4zM11 29h10M16 23v6M16 9v9M12 14l4 4 4-4"/></svg></div>
+        <div><h3>带着验收工具上 Windows</h3><p>检查与采集脚本随安装包交付。默认只读，显式启动一次；已有记录继续观察，避免重复提交。</p></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="validation" aria-label="当前交付与验证边界">
+    <div class="verified"><h3>已完成：代码、启动验证与测试包</h3><p>构建与 87 项回归测试通过；本机 App / DSH 正常启动。<br>Windows x64 安装包、SHA-256 校验文件及验收说明已交付。</p></div>
+    <div class="pending"><h3>下一步：Windows 真实环境验收</h3><p>AEDT、求解许可证与模型服务组合仍待实机联调。<br>成功重试需结合证据人工复核，当前不会自动判定全闭环通过。</p></div>
+  </section>
+
+  <footer><span><strong>入口</strong>　任务 → CAD 转换与基础热模型 → 作业记录 → 检查修复条件</span><span>App 0.1.0 · DSH 0.2.1-rc.2</span></footer>
+</main></div>
+<script>
+  (() => {
+    const frame = document.querySelector('.frame'), canvas = document.querySelector('.canvas');
+    const capture = new URLSearchParams(location.search).has('capture');
+    if (capture) document.body.classList.add('capture');
+    function fit() {
+      const scale = capture ? 1 : Math.min(1, innerWidth / 1600, innerHeight / 1200);
+      canvas.style.transform = `scale(${scale})`;
+      frame.style.width = `${1600 * scale}px`;
+      frame.style.height = `${1200 * scale}px`;
+      frame.style.marginTop = capture ? '0' : `${Math.max(0, (innerHeight - 1200 * scale) / 2)}px`;
+    }
+    addEventListener('resize', fit); fit();
+  })();
+</script>
+</body>
+</html>

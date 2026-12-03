@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-10-30T03:37:47.504Z",
+  "evidenceKind": "REAL_STEP_WITH_TEST_DOUBLE_CATALOG",
+  "taskId": "a2c391fb-86ce-42e6-bb41-7b6ea0f8d6b6",
+  "multiDeselectExportObject": "7035ef84-ba03-43d1-b51e-ee1bc452bd2b:CPU",
+  "groupSurvivedTaskSwitch": true,
+  "displayChangesPreservedThermalSpec": true,
+  "restoreValues": [
+    "0",
+    "1",
+    "off"
+  ],
+  "laptopLayout": {
+    "width": 1440,
+    "section": 800,
+    "scroll": 800,
+    "grid": 798
+  }
+}

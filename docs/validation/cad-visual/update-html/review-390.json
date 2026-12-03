@@ -1,0 +1,196 @@
+{
+  "findings": [],
+  "dimensions": {
+    "expectedWidth": 390,
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "scrollX": 0,
+      "scrollY": 0
+    },
+    "document": {
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "scrollHeight": 7247
+    },
+    "horizontalOverflow": 0,
+    "overflowCulprits": [],
+    "margins": {
+      "left": 16,
+      "right": 22
+    },
+    "h1": {
+      "text": "CAD 可视化热配置升级",
+      "words": 2,
+      "lines": 2,
+      "size": 38,
+      "font": "-apple-system"
+    },
+    "headlineSummary": {
+      "count": 23,
+      "maxLines": 4,
+      "over2Lines": 0,
+      "statements": 2,
+      "centered": 0,
+      "medianWords": 1,
+      "mixedFontHeadings": 0
+    },
+    "headlines": [
+      {
+        "text": "CAD 可视化热配置升级",
+        "lines": 2,
+        "size": 38,
+        "top": 93
+      },
+      {
+        "text": "表单跟着部件走 部件列表、三维模型与参数面板联动；原有表格保留为核对入口。",
+        "lines": 3,
+        "size": 22,
+        "top": 877
+      },
+      {
+        "text": "几何可视化与热仿真分阶段完成 当前图示来自本机 App 操作。工程流程使用测试替身，真实 Icepak 求解等待 Windows 试包验收。",
+        "lines": 4,
+        "size": 22,
+        "top": 997
+      },
+      {
+        "text": "看着模型，完成配置",
+        "lines": 1,
+        "size": 30,
+        "top": 1206
+      },
+      {
+        "text": "三个区域，一起工作",
+        "lines": 1,
+        "size": 22,
+        "top": 1972
+      },
+      {
+        "text": "同类部件一起配 关键参数逐项核对",
+        "lines": 2,
+        "size": 30,
+        "top": 2620
+      },
+      {
+        "text": "多选与批量编辑",
+        "lines": 1,
+        "size": 22,
+        "top": 3092
+      },
+      {
+        "text": "接着完成下一件",
+        "lines": 1,
+        "size": 22,
+        "top": 3290
+      },
+      {
+        "text": "表格随时核对",
+        "lines": 1,
+        "size": 22,
+        "top": 3462
+      },
+      {
+        "text": "工况集中填写",
+        "lines": 1,
+        "size": 22,
+        "top": 3608
+      },
+      {
+        "text": "离开后继续配置",
+        "lines": 1,
+        "size": 22,
+        "top": 3780
+      },
+      {
+        "text": "从 CAD 到 Icepak",
+        "lines": 1,
+        "size": 30,
+        "top": 3991
+      },
+      {
+        "text": "导入几何",
+        "lines": 1,
+        "size": 22,
+        "top": 4151
+      },
+      {
+        "text": "配置热模型",
+        "lines": 1,
+        "size": 22,
+        "top": 4360
+      },
+      {
+        "text": "生成并验证",
+        "lines": 1,
+        "size": 22,
+        "top": 4568
+      },
+      {
+        "text": "运行 Baseline",
+        "lines": 1,
+        "size": 22,
+        "top": 4777
+      },
+      {
+        "text": "当前交付 与验收范围",
+        "lines": 2,
+        "size": 30,
+        "top": 5335
+      },
+      {
+        "text": "本地已完成",
+        "lines": 1,
+        "size": 22,
+        "top": 5549
+      },
+      {
+        "text": "流程已走通",
+        "lines": 1,
+        "size": 22,
+        "top": 5728
+      },
+      {
+        "text": "安装包已构建",
+        "lines": 1,
+        "size": 22,
+        "top": 5933
+      },
+      {
+        "text": "接下来，在 Windows 跑一次真实工程",
+        "lines": 2,
+        "size": 30,
+        "top": 6174
+      },
+      {
+        "text": "这次重点确认",
+        "lines": 1,
+        "size": 22,
+        "top": 6566
+      },
+      {
+        "text": "Thermal Agent",
+        "lines": 1,
+        "size": 34,
+        "top": 7109
+      }
+    ],
+    "bodyType": {
+      "font": "-apple-system",
+      "size": 16,
+      "leading": 1.65,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 10.4
+    },
+    "lowContrast": [],
+    "sectionCount": 7
+  },
+  "imagesLoaded": {
+    "all": true,
+    "total": 7,
+    "loaded": 7,
+    "pending": [],
+    "broken": []
+  }
+}
